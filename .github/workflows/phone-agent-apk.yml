@@ -1,0 +1,57 @@
+name: Build 하루 비서 APK
+
+on:
+  push:
+    paths:
+      - "phone-agent/**"
+      - ".github/workflows/phone-agent-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: phone-agent-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: phone-agent
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk haru-agent.apk
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: haru-agent-apk
+          path: phone-agent/haru-agent.apk
+
+      - name: Publish as release (폰에서 바로 받기용)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete haru-agent-latest --yes --cleanup-tag || true
+          gh release create haru-agent-latest haru-agent.apk \
+            --target "${{ github.sha }}" \
+            --title "하루 비서 APK (최신 빌드 #${{ github.run_number }})" \
+            --notes "폰에서 haru-agent.apk 를 받아 설치하세요. 설치 방법은 phone-agent/README.md 를 보세요." \
+            --prerelease

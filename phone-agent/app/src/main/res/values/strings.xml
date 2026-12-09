@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">하루 비서</string>
+    <string name="settings_title">하루 비서 설정</string>
+    <string name="a11y_desc">하루 비서가 화면을 읽고, 탭·입력·스크롤을 대신해서 음성 명령을 수행합니다. 화면 내용은 명령을 처리할 때 Claude API로 전송됩니다.</string>
+</resources>
