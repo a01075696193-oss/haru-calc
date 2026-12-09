@@ -30,7 +30,19 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Haru">
 
-        <!-- 앱 아이콘을 누르면 바로 듣기 시작 -->
+        <!-- 앱 아이콘을 누르면 채팅 화면 (집) -->
+        <activity
+            android:name=".ChatActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- 떠 있는 버튼이나 어시스턴트 호출 시의 빠른 음성 입력 -->
         <activity
             android:name=".ListenActivity"
             android:excludeFromRecents="true"
@@ -39,10 +51,6 @@
             android:taskAffinity="com.haru.agent.listen"
             android:theme="@style/Theme.Haru.Listen"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.ASSIST" />
                 <category android:name="android.intent.category.DEFAULT" />

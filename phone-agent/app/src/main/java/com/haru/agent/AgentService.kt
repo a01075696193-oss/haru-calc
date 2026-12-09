@@ -36,6 +36,12 @@ class AgentService : AccessibilityService() {
     var currentPackage: String = ""
         private set
 
+    /** 채팅 화면이 열려 있을 때 진행 상황을 함께 받습니다 (없어도 동작). */
+    @Volatile
+    var uiListener: Agent.Listener? = null
+
+    val isBusy: Boolean get() = ::agent.isInitialized && agent.running
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         screen = ScreenController(this)
@@ -59,7 +65,7 @@ class AgentService : AccessibilityService() {
         if (!Prefs.consent(this)) {
             // 앱 안에서 안내·동의를 받기 전에는 아무것도 하지 않고 동의 화면을 띄움
             AgentLog.add("데이터 사용 동의 전 — 대기 중")
-            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            startActivity(Intent(this, ChatActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 
@@ -149,13 +155,17 @@ class AgentService : AccessibilityService() {
         }
         agent.start(text, object : Agent.Listener {
             override fun onStatus(text: String) {
-                main.post { overlay?.setStatus(text) }
+                main.post {
+                    overlay?.setStatus(text)
+                    uiListener?.onStatus(text)
+                }
             }
 
             override fun onFinished(reply: String) {
                 main.post {
                     overlay?.setRunning(false)
                     overlay?.setStatus(reply, idle = true)
+                    uiListener?.onFinished(reply)
                     speak(reply)
                 }
             }
