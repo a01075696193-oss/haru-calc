@@ -1,25 +1,26 @@
 package com.haru.agent
 
 import android.annotation.SuppressLint
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.content.res.ColorStateList
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import kotlin.math.abs
 
-/** 어느 앱 위에서나 떠 있는 마이크 버튼 + 진행 상황 말풍선 (접근성 오버레이라 별도 권한이 필요 없음) */
+/** 어느 앱 위에서나 떠 있는 mova 버튼 + 진행 상황 말풍선 (접근성 오버레이라 별도 권한이 필요 없음) */
 class Overlay(private val svc: AgentService) {
     private val wm = svc.getSystemService(WindowManager::class.java)!!
     private val density = svc.resources.displayMetrics.density
     private fun dp(v: Int) = (v * density).toInt()
 
     private val root = LinearLayout(svc)
-    private val bubble = TextView(svc)
+    private val bubble = ImageView(svc)
     private val status = TextView(svc)
     private val bubbleBg = GradientDrawable().apply { shape = GradientDrawable.OVAL }
     private var shown = false
@@ -42,21 +43,21 @@ class Overlay(private val svc: AgentService) {
         root.orientation = LinearLayout.HORIZONTAL
         root.gravity = Gravity.CENTER_VERTICAL
 
-        bubble.text = "🎤"
-        bubble.textSize = 22f
-        bubble.gravity = Gravity.CENTER
-        bubbleBg.setColor(IDLE_COLOR)
+        bubble.scaleType = ImageView.ScaleType.FIT_CENTER
+        bubble.setPadding(dp(13), dp(13), dp(13), dp(13))
         bubble.background = bubbleBg
         bubble.elevation = dp(6).toFloat()
+        bubble.contentDescription = "mova"
+        setRunning(false)
 
-        status.setTextColor(Color.WHITE)
+        status.setTextColor(Mova.BG)
         status.textSize = 13f
         status.maxLines = 5
         status.maxWidth = (svc.resources.displayMetrics.widthPixels * 0.72).toInt()
         status.setPadding(dp(10), dp(6), dp(10), dp(6))
         status.background = GradientDrawable().apply {
             cornerRadius = dp(12).toFloat()
-            setColor(0xE6222222.toInt())
+            setColor(0xF0323131.toInt())
         }
         status.visibility = View.GONE
         status.setOnClickListener { status.visibility = View.GONE }
@@ -119,9 +120,17 @@ class Overlay(private val svc: AgentService) {
     }
 
     fun setRunning(running: Boolean) {
-        bubble.text = if (running) "■" else "🎤"
-        bubble.setTextColor(Color.WHITE)
-        bubbleBg.setColor(if (running) RUN_COLOR else IDLE_COLOR)
+        if (running) {
+            bubble.setImageResource(R.drawable.ic_stop)
+            bubble.imageTintList = ColorStateList.valueOf(Mova.BG)
+            bubbleBg.setColor(Mova.INK)
+            bubbleBg.setStroke(0, 0)
+        } else {
+            bubble.setImageResource(R.drawable.ic_mova_mark)
+            bubble.imageTintList = ColorStateList.valueOf(Mova.INK)
+            bubbleBg.setColor(Mova.BG)
+            bubbleBg.setStroke(dp(1), Mova.LINE)
+        }
     }
 
     fun setStatus(text: String, idle: Boolean = false) {
@@ -137,10 +146,5 @@ class Overlay(private val svc: AgentService) {
         val f = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         params.flags = if (touchable) params.flags and f.inv() else params.flags or f
         runCatching { wm.updateViewLayout(root, params) }
-    }
-
-    companion object {
-        private const val IDLE_COLOR = 0xEE3D5AFE.toInt()
-        private const val RUN_COLOR = 0xEEE53935.toInt()
     }
 }

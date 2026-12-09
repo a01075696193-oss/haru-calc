@@ -20,7 +20,7 @@ object Prefs {
     fun setApiKey(ctx: Context, v: String) = sp(ctx).edit().putString("api_key", v.trim()).apply()
 
     /** 답을 소리 내어 읽어 줄지 */
-    fun speak(ctx: Context): Boolean = sp(ctx).getBoolean("speak", true)
+    fun speak(ctx: Context): Boolean = sp(ctx).getBoolean("speak", false)
     fun setSpeak(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("speak", v).apply()
 
     /** 비서가 질문으로 끝나면 자동으로 다시 듣기 */

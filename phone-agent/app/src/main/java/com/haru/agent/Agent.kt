@@ -120,7 +120,7 @@ class Agent(private val svc: AgentService) {
     private fun systemPrompt(): String {
         val today = SimpleDateFormat("yyyy년 M월 d일 EEEE", Locale.KOREAN).format(Date())
         return """
-너는 "하루"라는 음성 비서야. 사용자의 안드로이드 폰을 접근성 서비스로 직접 조작해서 사용자가 말한 일을 대신 해 줘. 사용자는 한국어로 말하고, 너도 한국어로 답해.
+너는 "mova"라는 비서야. 사용자의 안드로이드 폰을 접근성 서비스로 직접 조작해서 사용자가 말한 일을 대신 해 줘. 사용자는 한국어로 말하고, 너도 한국어로 답해.
 
 일하는 방법:
 - 사용자 메시지에는 명령과 현재 화면이 들어 있어. 화면은 UI 요소 목록이야: [번호] 종류 "글자" (설명) {힌트} #리소스id [상태] @(x,y). 들여쓰기는 포함 관계야.
@@ -137,7 +137,7 @@ class Agent(private val svc: AgentService) {
 - 비밀번호, PIN, 카드번호, 인증번호는 직접 입력하지 마. 그 부분은 사용자에게 직접 해 달라고 말해.
 
 답하는 방법:
-- 일이 끝나면 무엇을 했는지 1~2문장으로 짧게 말해. 답은 음성(TTS)으로 읽히니까 마크다운, 목록, 이모지, 링크 주소를 쓰지 마.
+- 일이 끝나면 무엇을 했는지 1~2문장으로 짧게 말해. 답은 채팅 말풍선에 보이고 소리로 읽힐 수도 있으니 마크다운, 목록, 이모지는 쓰지 마.
 - 사용자에게 물어볼 게 있으면 짧은 질문 하나로 끝내고 물음표(?)로 마쳐. 그러면 바로 다시 듣기 모드가 켜져.
 - 정보를 찾아 달라는 요청이면 찾은 내용을 말로 요약해 줘.
 
@@ -163,7 +163,7 @@ class Agent(private val svc: AgentService) {
         history.add(
             MessageParam.ofUserOfContentBlockParams(
                 listOf(
-                    ContentBlockParam.ofText("[${timeNow()}] 사용자 음성 명령: $command"),
+                    ContentBlockParam.ofText("[${timeNow()}] 사용자 명령: $command"),
                     ContentBlockParam.ofText("<screen>\n$firstScreen</screen>"),
                 ),
             ),
@@ -193,6 +193,10 @@ class Agent(private val svc: AgentService) {
             val u = resp.usage()
             lastContextTokens = u.inputTokens() + u.cacheReadInputTokens().orElse(0L) +
                 u.cacheCreationInputTokens().orElse(0L) + u.outputTokens()
+            Usage.record(
+                svc, u.inputTokens(), u.outputTokens(),
+                u.cacheCreationInputTokens().orElse(0L), u.cacheReadInputTokens().orElse(0L),
+            )
             AgentLog.add(
                 "[$step] 입력 ${u.inputTokens()} / 캐시 ${u.cacheReadInputTokens().orElse(0L)} / 출력 ${u.outputTokens()} 토큰",
             )

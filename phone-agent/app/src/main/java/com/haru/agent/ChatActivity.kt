@@ -21,6 +21,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -29,7 +30,7 @@ import android.widget.Toast
 
 /**
  * 앱을 열면 바로 나오는 채팅 화면 (Claude/ChatGPT 앱처럼 단순하게).
- * 입력하거나 🎤로 말하면 비서가 폰을 조종하고, 결과가 여기 대화로 남습니다.
+ * 입력하면(🎤로 말해도 됨) 비서가 폰을 조종하고, 결과가 여기 대화로 남습니다.
  */
 class ChatActivity : Activity(), Agent.Listener {
 
@@ -87,7 +88,7 @@ class ChatActivity : Activity(), Agent.Listener {
     private fun buildUi() {
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(Mova.BG)
         }
 
         // 헤더
@@ -96,15 +97,15 @@ class ChatActivity : Activity(), Agent.Listener {
             setPadding(dp(18), dp(6), dp(6), dp(6))
             minimumHeight = dp(56)
         }
+        header.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_mova_word)
+            imageTintList = ColorStateList.valueOf(INK)
+            adjustViewBounds = true
+            contentDescription = "mova"
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(21)))
         header.addView(TextView(this).apply {
-            text = "하루"
-            textSize = 19f
-            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(INK)
-        })
-        header.addView(TextView(this).apply {
-            text = "  Haiku"
-            textSize = 13f
+            text = " ai"
+            textSize = 17f
             setTextColor(MUTED)
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(iconButton(R.drawable.ic_add, "새 대화") {
@@ -142,10 +143,10 @@ class ChatActivity : Activity(), Agent.Listener {
         val composer = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(6), dp(6), dp(6))
-            background = rounded(SOFT, dp(26)).apply { setStroke(1, LINE) }
+            background = rounded(Mova.CARD, dp(26)).apply { setStroke(dp(1), LINE) }
         }
         input = EditText(this).apply {
-            hint = "하루에게 할 일을 말해 보세요"
+            hint = "mova에게 일 시키기"
             setHintTextColor(MUTED)
             setTextColor(INK)
             textSize = 16f
@@ -163,7 +164,7 @@ class ChatActivity : Activity(), Agent.Listener {
         sendBg = GradientDrawable().apply { shape = GradientDrawable.OVAL }
         sendBtn = ImageButton(this).apply {
             setImageResource(R.drawable.ic_send)
-            imageTintList = ColorStateList.valueOf(Color.WHITE)
+            imageTintList = ColorStateList.valueOf(Mova.BG)
             background = sendBg
             contentDescription = "보내기"
             setOnClickListener { onSendOrStop() }
@@ -218,6 +219,10 @@ class ChatActivity : Activity(), Agent.Listener {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
         }
+        box.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_mova_mark)
+            imageTintList = ColorStateList.valueOf(INK)
+        }, LinearLayout.LayoutParams(dp(64), dp(40)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(18) })
         box.addView(TextView(this).apply {
             text = "무엇을 도와드릴까요?"
             textSize = 26f
@@ -226,7 +231,7 @@ class ChatActivity : Activity(), Agent.Listener {
             gravity = Gravity.CENTER
         })
         box.addView(TextView(this).apply {
-            text = "말하면 하루가 폰을 직접 조작해서 해 드려요."
+            text = "적어 보내면 mova가 폰을 직접 조작해서 해 드려요."
             textSize = 15f
             setTextColor(MUTED)
             gravity = Gravity.CENTER
@@ -239,12 +244,22 @@ class ChatActivity : Activity(), Agent.Listener {
                     textSize = 15f
                     setTextColor(INK)
                     setPadding(dp(16), dp(12), dp(16), dp(12))
-                    background = rounded(Color.WHITE, dp(14)).apply { setStroke(dp(1), LINE) }
+                    background = rounded(Mova.CARD, dp(14)).apply { setStroke(dp(1), LINE) }
                     setOnClickListener { submit(s) }
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     setMargins(0, dp(5), 0, dp(5))
                 })
             }
+        }
+        if (Setup.hasKey(this)) {
+            box.addView(TextView(this).apply {
+                text = Usage.summary(this@ChatActivity) + " (추정)"
+                textSize = 12f
+                setTextColor(MUTED)
+                gravity = Gravity.CENTER
+                setPadding(0, dp(18), 0, 0)
+                setOnClickListener { startActivity(Intent(this@ChatActivity, MainActivity::class.java)) }
+            })
         }
         list.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         (list.layoutParams as? FrameLayout.LayoutParams)?.gravity = Gravity.CENTER
@@ -324,7 +339,7 @@ class ChatActivity : Activity(), Agent.Listener {
         fun primary(t: String, onClick: () -> Unit) = setupBox.addView(Button(this).apply {
             text = t
             isAllCaps = false
-            setTextColor(Color.WHITE)
+            setTextColor(Mova.BG)
             textSize = 15f
             background = rounded(INK, dp(12))
             stateListAnimator = null
@@ -335,7 +350,7 @@ class ChatActivity : Activity(), Agent.Listener {
             isAllCaps = false
             setTextColor(INK)
             textSize = 14f
-            background = rounded(Color.WHITE, dp(12)).apply { setStroke(dp(1), LINE) }
+            background = rounded(Mova.CARD, dp(12)).apply { setStroke(dp(1), LINE) }
             stateListAnimator = null
             setOnClickListener { onClick() }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(8) })
@@ -343,7 +358,7 @@ class ChatActivity : Activity(), Agent.Listener {
         when {
             !Setup.hasConsent(this) -> {
                 title("시작하기 (1/3)")
-                body("하루는 명령을 실행하는 동안 화면의 글자를 읽어 Claude로 보내고, 탭·입력으로 폰을 대신 조작해요.")
+                body("mova는 명령을 실행하는 동안 화면의 글자를 읽어 Claude로 보내고, 탭·입력으로 폰을 대신 조작해요.")
                 primary("동의하고 계속") {
                     Prefs.setConsent(this, true)
                     AgentService.instance?.refreshBubble()
@@ -357,7 +372,7 @@ class ChatActivity : Activity(), Agent.Listener {
                     hint = "sk-ant-..."
                     textSize = 15f
                     inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                    background = rounded(Color.WHITE, dp(12)).apply { setStroke(dp(1), LINE) }
+                    background = rounded(Mova.CARD, dp(12)).apply { setStroke(dp(1), LINE) }
                     setPadding(dp(14), dp(12), dp(14), dp(12))
                 }
                 setupBox.addView(key, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) })
@@ -375,7 +390,7 @@ class ChatActivity : Activity(), Agent.Listener {
             }
             else -> {
                 title("접근성 켜기 (3/3)")
-                body("접근성 → 설치된 앱 → 하루 비서 → 켜기.\n‘제한된 설정’이 뜨면: 앱 정보 → 오른쪽 위 ⋮ → 제한된 설정 허용 후 다시 켜기.")
+                body("접근성 → 설치된 앱 → mova ai → 켜기.\n‘제한된 설정’이 뜨면: 앱 정보 → 오른쪽 위 ⋮ → 제한된 설정 허용 후 다시 켜기.")
                 primary("접근성 설정 열기") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                 secondary("앱 정보 열기") {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
@@ -395,7 +410,7 @@ class ChatActivity : Activity(), Agent.Listener {
             sendBtn.isEnabled = true
         } else {
             sendBtn.setImageResource(R.drawable.ic_send)
-            sendBg.setColor(if (hasText) INK else 0xFFD0D0D4.toInt())
+            sendBg.setColor(if (hasText) INK else Mova.DISABLED)
             sendBtn.isEnabled = hasText
         }
     }
@@ -415,7 +430,7 @@ class ChatActivity : Activity(), Agent.Listener {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
-            .putExtra(RecognizerIntent.EXTRA_PROMPT, "하루에게 말씀하세요")
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "mova에게 말씀하세요")
         try {
             @Suppress("DEPRECATION")
             startActivityForResult(intent, REQ_SPEECH)
@@ -449,10 +464,10 @@ class ChatActivity : Activity(), Agent.Listener {
 
     companion object {
         private const val REQ_SPEECH = 2001
-        private val INK = 0xFF1A1A1A.toInt()
-        private val MUTED = 0xFF8A8A8E.toInt()
-        private val SOFT = 0xFFF4F4F5.toInt()
-        private val LINE = 0xFFE6E6E8.toInt()
+        private val INK = Mova.INK
+        private val MUTED = Mova.MUTED
+        private val SOFT = Mova.SURFACE
+        private val LINE = Mova.LINE
         private val SUGGESTIONS = listOf(
             "유튜브에서 아이유 노래 틀어 줘",
             "내일 아침 7시 알람 맞춰 줘",

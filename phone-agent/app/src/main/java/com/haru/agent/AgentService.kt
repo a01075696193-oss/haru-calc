@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * 폰 조종의 중심. 접근성 서비스로 켜 두면 화면을 읽고, 탭/입력/스크롤을 대신하고,
- * 떠 있는 마이크 버튼과 음성 답변(TTS)을 관리합니다.
+ * 떠 있는 mova 버튼과 (선택) 음성 답변을 관리합니다.
  */
 class AgentService : AccessibilityService() {
 
@@ -55,7 +55,7 @@ class AgentService : AccessibilityService() {
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) {
-                if (utteranceId == "ask") main.post { startListening() }
+                if (utteranceId == "ask") main.post { openQuickChat() }
             }
 
             @Deprecated("Deprecated in Java")
@@ -137,12 +137,12 @@ class AgentService : AccessibilityService() {
             tts?.stop()
             overlay?.setStatus("⏹ 멈추는 중…")
         } else {
-            startListening()
+            openQuickChat()
         }
     }
 
-    /** 듣기 창을 띄움 (접근성 서비스는 백그라운드에서도 화면을 띄울 수 있음) */
-    fun startListening() {
+    /** 지금 화면 위에 빠른 채팅 창을 띄움 (접근성 서비스는 백그라운드에서도 화면을 띄울 수 있음) */
+    fun openQuickChat() {
         if (agent.running || !Prefs.consent(this)) return
         tts?.stop()
         val i = Intent(this, ListenActivity::class.java)
@@ -179,9 +179,10 @@ class AgentService : AccessibilityService() {
     }
 
     private fun speak(text: String) {
-        val wantsAnswer = text.trim().endsWith("?") && Prefs.followUp(this)
+        // 비서가 되물으면 빠른 채팅 창을 다시 띄움 (채팅 화면을 보고 있을 땐 그대로)
+        val wantsAnswer = text.trim().endsWith("?") && Prefs.followUp(this) && uiListener == null
         if (!Prefs.speak(this) || !ttsReady || text.isBlank()) {
-            if (wantsAnswer) startListening()
+            if (wantsAnswer) openQuickChat()
             return
         }
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, if (wantsAnswer) "ask" else "say")

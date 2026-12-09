@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Haru" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:colorAccent">#1A1A1A</item>
-        <item name="android:colorPrimary">#FFFFFF</item>
-        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:colorAccent">#323131</item>
+        <item name="android:colorPrimary">#FDF8F2</item>
+        <item name="android:windowBackground">@color/mova_bg</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
@@ -11,11 +11,14 @@
     </style>
 
     <style name="Theme.Haru.Listen" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:colorAccent">#1A1A1A</item>
+        <item name="android:colorAccent">#323131</item>
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:backgroundDimEnabled">true</item>
-        <item name="android:backgroundDimAmount">0.35</item>
+        <item name="android:backgroundDimAmount">0.3</item>
+        <item name="android:windowSoftInputMode">stateVisible|adjustResize</item>
     </style>
+
+    <color name="mova_bg">#FDF8F2</color>
 </resources>
