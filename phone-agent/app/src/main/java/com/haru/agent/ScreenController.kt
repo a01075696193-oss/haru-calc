@@ -47,7 +47,7 @@ class ScreenController(private val svc: AgentService) {
     }
 
     private fun refreshMetrics() {
-        val b = svc.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
+        val b = svc.getSystemService(WindowManager::class.java)!!.maximumWindowMetrics.bounds
         screenW = b.width()
         screenH = b.height()
         // 스크린샷 한 장이 약 1500 토큰 이하, 긴 변 1568px 이하가 되도록 축소

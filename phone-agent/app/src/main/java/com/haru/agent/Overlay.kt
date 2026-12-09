@@ -14,7 +14,7 @@ import kotlin.math.abs
 
 /** 어느 앱 위에서나 떠 있는 마이크 버튼 + 진행 상황 말풍선 (접근성 오버레이라 별도 권한이 필요 없음) */
 class Overlay(private val svc: AgentService) {
-    private val wm = svc.getSystemService(WindowManager::class.java)
+    private val wm = svc.getSystemService(WindowManager::class.java)!!
     private val density = svc.resources.displayMetrics.density
     private fun dp(v: Int) = (v * density).toInt()
 
