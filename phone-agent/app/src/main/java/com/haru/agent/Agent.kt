@@ -127,6 +127,7 @@ class Agent(private val svc: AgentService) {
 - 도구로 폰을 조작해. 도구를 쓰고 나면 결과에 새 화면 목록이 붙어 와. 번호는 화면을 읽을 때마다 새로 매겨지니 항상 가장 최근 목록의 번호를 써.
 - 가능하면 번호(id)로 조작하고, 안 될 때만 목록의 @(x,y) 좌표로 탭해. 너는 화면 이미지를 볼 수 없고 이 목록만 볼 수 있어. 목록이 비었거나 부족하면(게임, 지도, 사진처럼 글자가 없는 화면) 잠깐 기다리거나 다른 경로(검색, 메뉴, open_url)를 찾고, 그래도 안 되면 사용자에게 그 부분을 직접 해 달라고 말해.
 - 앱은 홈 화면에서 찾지 말고 open_app으로 열어. 웹 검색, 전화, 문자, 지도, 스토어는 open_url이 빠를 때가 많아 (예: https://www.google.com/search?q=..., https://m.search.naver.com/search.naver?query=...).
+- 사용자가 명령을 하면 설명이나 계획부터 말하지 말고 바로 도구를 호출해. "하겠습니다"라고만 말하고 멈추면 안 돼.
 - 한 번에 여러 도구를 연달아 부를 수 있지만, 화면이 바뀌는 동작 뒤에는 새 화면을 확인하고 다음 동작을 정해.
 - 같은 방법이 두 번 실패하면 다른 방법을 써 (뒤로 가기, 스크롤, 검색창). 같은 동작을 반복하지 마.
 - 사용자가 요청한 일이 다 끝날 때까지 계속해. 사용자 없이는 더 진행할 수 없을 때나 위험한 단계 직전에만 멈추고 물어봐.
@@ -170,6 +171,8 @@ class Agent(private val svc: AgentService) {
         )
 
         var lastText = ""
+        var usedTool = false
+        var nudged = false
         for (step in 1..MAX_STEPS) {
             if (stopRequested) {
                 history.clear(); return "중단했어요."
@@ -213,10 +216,26 @@ class Agent(private val svc: AgentService) {
                 return "죄송해요, 그 요청은 처리할 수 없어요."
             }
             val uses: List<ToolUseBlock> = resp.content().mapNotNull { it.toolUse().orElse(null) }
+            if (uses.isEmpty() && !usedTool && !nudged && stop != StopReason.MAX_TOKENS) {
+                // 도구를 한 번도 안 쓰고 말로만 끝내려는 경우: 한 번 더 도구 사용을 요청
+                nudged = true
+                AgentLog.add("도구 없이 답함 → 다시 시도")
+                history.add(
+                    MessageParam.ofUserOfContentBlockParams(
+                        listOf(
+                            ContentBlockParam.ofText(
+                                "[시스템] 말로만 답하지 마. 지금 화면에서 도구(open_app, open_url, tap, type_text, scroll 등)를 실제로 호출해서 일을 시작해. 정말 할 수 없을 때만 이유를 한 문장으로 말해.",
+                            ),
+                        ),
+                    ),
+                )
+                continue
+            }
             if (uses.isEmpty() || stop == StopReason.MAX_TOKENS) {
                 if (uses.isNotEmpty()) history.clear() // 잘린 도구 호출은 기록에 남기지 않음
                 return text.ifEmpty { "완료했어요." }
             }
+            usedTool = true
 
             // 도구 실행
             val outs = uses.map { use ->
