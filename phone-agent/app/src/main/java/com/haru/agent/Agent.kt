@@ -8,7 +8,6 @@ import com.anthropic.errors.AnthropicServiceException
 import com.anthropic.errors.OverloadedException
 import com.anthropic.errors.RateLimitException
 import com.anthropic.errors.UnauthorizedException
-import com.anthropic.models.messages.Base64ImageSource
 import com.anthropic.models.messages.CacheControlEphemeral
 import com.anthropic.models.messages.ContentBlockParam
 import com.anthropic.models.messages.MessageCreateParams
@@ -115,10 +114,10 @@ class Agent(private val svc: AgentService) {
 일하는 방법:
 - 사용자 메시지에는 명령과 현재 화면이 들어 있어. 화면은 UI 요소 목록이야: [번호] 종류 "글자" (설명) {힌트} #리소스id [상태] @(x,y). 들여쓰기는 포함 관계야.
 - 도구로 폰을 조작해. 도구를 쓰고 나면 결과에 새 화면 목록이 붙어 와. 번호는 화면을 읽을 때마다 새로 매겨지니 항상 가장 최근 목록의 번호를 써.
-- 가능하면 번호(id)로 조작해. 목록이 비었거나 부족하면(게임, 지도, 사진, 웹뷰, 글자 없는 아이콘) screenshot을 쓰고, 스크린샷에서 본 위치를 x,y로 탭해. 목록 좌표와 스크린샷 좌표는 같은 좌표계야.
+- 가능하면 번호(id)로 조작하고, 안 될 때만 목록의 @(x,y) 좌표로 탭해. 너는 화면 이미지를 볼 수 없고 이 목록만 볼 수 있어. 목록이 비었거나 부족하면(게임, 지도, 사진처럼 글자가 없는 화면) 잠깐 기다리거나 다른 경로(검색, 메뉴, open_url)를 찾고, 그래도 안 되면 사용자에게 그 부분을 직접 해 달라고 말해.
 - 앱은 홈 화면에서 찾지 말고 open_app으로 열어. 웹 검색, 전화, 문자, 지도, 스토어는 open_url이 빠를 때가 많아 (예: https://www.google.com/search?q=..., https://m.search.naver.com/search.naver?query=...).
 - 한 번에 여러 도구를 연달아 부를 수 있지만, 화면이 바뀌는 동작 뒤에는 새 화면을 확인하고 다음 동작을 정해.
-- 같은 방법이 두 번 실패하면 다른 방법을 써 (뒤로 가기, 스크롤, 검색창, 스크린샷). 같은 동작을 반복하지 마.
+- 같은 방법이 두 번 실패하면 다른 방법을 써 (뒤로 가기, 스크롤, 검색창). 같은 동작을 반복하지 마.
 - 사용자가 요청한 일이 다 끝날 때까지 계속해. 사용자 없이는 더 진행할 수 없을 때나 위험한 단계 직전에만 멈추고 물어봐.
 
 안전 규칙:
@@ -139,6 +138,7 @@ class Agent(private val svc: AgentService) {
 
     private fun loop(command: String, l: Listener): String {
         Thread.sleep(700) // 듣기 창이 닫히고 원래 화면이 보일 때까지
+        if (!Prefs.consent(svc)) return "데이터 사용 동의가 필요해요. 설정에서 동의해 주세요."
         val key = Prefs.apiKey(svc)
         if (key.isBlank()) return "API 키가 설정되지 않았어요."
         val c = clientFor(key)
@@ -229,14 +229,6 @@ class Agent(private val svc: AgentService) {
             val screenAfter = if (outs.any { it.refresh }) svc.screen.dump() else null
             val results = outs.mapIndexed { i, o ->
                 val blocks = mutableListOf(ToolResultBlockParam.Content.Block.ofText(o.text.ifEmpty { "OK" }))
-                o.imageB64?.let {
-                    blocks += ToolResultBlockParam.Content.Block.ofImage(
-                        Base64ImageSource.builder()
-                            .data(it)
-                            .mediaType(Base64ImageSource.MediaType.IMAGE_JPEG)
-                            .build(),
-                    )
-                }
                 if (i == outs.lastIndex && screenAfter != null) {
                     blocks += ToolResultBlockParam.Content.Block.ofText("<screen>\n$screenAfter</screen>")
                 }

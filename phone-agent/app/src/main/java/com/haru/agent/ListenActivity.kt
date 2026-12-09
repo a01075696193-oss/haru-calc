@@ -1,14 +1,13 @@
 package com.haru.agent
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.view.Gravity
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -21,11 +20,12 @@ import android.widget.Toast
 
 /**
  * 앱 아이콘(또는 떠 있는 마이크 버튼)을 누르면 뜨는 반투명 듣기 창.
- * 바로 음성 인식을 시작하고, 알아들은 명령을 접근성 서비스에 넘긴 뒤 닫힙니다.
+ * 바로 시스템 음성 입력(Google 음성 인식 화면)을 띄우고, 알아들은 명령을 접근성 서비스에 넘긴 뒤 닫힙니다.
+ *
+ * 녹음은 시스템 음성 입력 앱이 하므로 이 앱에는 마이크(RECORD_AUDIO) 권한이 필요 없습니다.
  */
 class ListenActivity : Activity() {
 
-    private var recognizer: SpeechRecognizer? = null
     private lateinit var title: TextView
     private lateinit var heard: TextView
     private lateinit var input: EditText
@@ -40,7 +40,7 @@ class ListenActivity : Activity() {
             return
         }
         buildUi()
-        startListening()
+        if (savedInstanceState == null) startListening()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -101,7 +101,6 @@ class ListenActivity : Activity() {
                     submit(text.toString()); true
                 } else false
             }
-            setOnFocusChangeListener { _, has -> if (has) recognizer?.cancel() }
         }
         val send = Button(this).apply {
             text = "보내기"
@@ -129,70 +128,41 @@ class ListenActivity : Activity() {
     }
 
     private fun startListening() {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            title.text = "음성 인식을 쓸 수 없어요"
-            heard.text = "Google 앱(음성 인식)이 필요해요. 아래에 입력해도 돼요."
-            return
-        }
-        recognizer?.destroy()
-        val sr = SpeechRecognizer.createSpeechRecognizer(this)
-        recognizer = sr
-        sr.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) {
-                title.text = "🎤 듣는 중…"
-            }
-
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
-            override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() {
-                title.text = "✋ 알아듣는 중…"
-            }
-
-            override fun onError(error: Int) {
-                if (submitted) return
-                title.text = when (error) {
-                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "못 들었어요"
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "마이크 권한이 필요해요"
-                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "인터넷 연결을 확인하세요"
-                    else -> "음성 인식 오류 ($error)"
-                }
-                heard.text = "‘다시 듣기’를 누르거나 입력하세요."
-            }
-
-            override fun onResults(results: Bundle?) {
-                val t = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                if (t.isNullOrBlank()) {
-                    title.text = "못 들었어요"
-                    heard.text = "‘다시 듣기’를 누르거나 입력하세요."
-                } else {
-                    heard.text = t
-                    submit(t)
-                }
-            }
-
-            override fun onPartialResults(partialResults: Bundle?) {
-                partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    ?.let { heard.text = it }
-            }
-
-            override fun onEvent(eventType: Int, params: Bundle?) {}
-        })
+        heard.text = ""
+        title.text = "🎤 말씀하세요"
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ko-KR")
-            .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
-        heard.text = ""
-        title.text = "🎤 말씀하세요"
-        sr.startListening(intent)
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "하루 비서에게 말씀하세요")
+            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQ_SPEECH)
+        } catch (e: ActivityNotFoundException) {
+            title.text = "음성 입력을 쓸 수 없어요"
+            heard.text = "Google 앱(음성 입력)이 필요해요. 아래에 입력해도 돼요."
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_SPEECH) return
+        val t = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (resultCode == RESULT_OK && !t.isNullOrBlank()) {
+            heard.text = t
+            submit(t)
+        } else {
+            title.text = "못 들었어요"
+            heard.text = "‘다시 듣기’를 누르거나 입력하세요."
+        }
     }
 
     private fun submit(text: String) {
         val command = text.trim()
         if (command.isEmpty() || submitted) return
         submitted = true
-        recognizer?.cancel()
         val svc = AgentService.instance
         if (svc == null) {
             Toast.makeText(this, "접근성 서비스가 꺼져 있어요", Toast.LENGTH_LONG).show()
@@ -200,13 +170,12 @@ class ListenActivity : Activity() {
             return
         }
         finish()
+        @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)
         svc.runCommand(command)
     }
 
-    override fun onDestroy() {
-        recognizer?.destroy()
-        recognizer = null
-        super.onDestroy()
+    companion object {
+        private const val REQ_SPEECH = 1001
     }
 }

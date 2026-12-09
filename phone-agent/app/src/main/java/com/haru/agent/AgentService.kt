@@ -56,6 +56,11 @@ class AgentService : AccessibilityService() {
             override fun onError(utteranceId: String?) {}
         })
         AgentLog.add("접근성 서비스 연결됨")
+        if (!Prefs.consent(this)) {
+            // 앱 안에서 안내·동의를 받기 전에는 아무것도 하지 않고 동의 화면을 띄움
+            AgentLog.add("데이터 사용 동의 전 — 대기 중")
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -88,7 +93,7 @@ class AgentService : AccessibilityService() {
 
     /** 설정에 맞춰 떠 있는 버튼을 보이거나 숨김 */
     fun refreshBubble() {
-        if (Prefs.bubble(this)) {
+        if (Prefs.bubble(this) && Prefs.consent(this)) {
             if (overlay == null) overlay = Overlay(this).also { it.show() }
         } else {
             overlay?.hide()
@@ -128,7 +133,7 @@ class AgentService : AccessibilityService() {
 
     /** 듣기 창을 띄움 (접근성 서비스는 백그라운드에서도 화면을 띄울 수 있음) */
     fun startListening() {
-        if (agent.running) return
+        if (agent.running || !Prefs.consent(this)) return
         tts?.stop()
         val i = Intent(this, ListenActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)

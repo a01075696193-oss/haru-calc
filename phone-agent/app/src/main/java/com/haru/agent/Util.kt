@@ -1,9 +1,7 @@
 package com.haru.agent
 
-import android.Manifest
 import android.content.Context
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
 import android.util.Log
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -13,6 +11,10 @@ import java.util.Locale
 object Prefs {
     private fun sp(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences("haru_agent", Context.MODE_PRIVATE)
+
+    /** 화면 정보 사용·전송에 대한 사용자 동의 (접근성 서비스를 켜기 전에 받음) */
+    fun consent(ctx: Context): Boolean = sp(ctx).getBoolean("consent_v1", false)
+    fun setConsent(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("consent_v1", v).apply()
 
     fun apiKey(ctx: Context): String = sp(ctx).getString("api_key", "") ?: ""
     fun setApiKey(ctx: Context, v: String) = sp(ctx).edit().putString("api_key", v.trim()).apply()
@@ -31,11 +33,10 @@ object Prefs {
 }
 
 object Setup {
+    fun hasConsent(ctx: Context) = Prefs.consent(ctx)
     fun hasKey(ctx: Context) = Prefs.apiKey(ctx).isNotBlank()
-    fun hasMic(ctx: Context) =
-        ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     fun hasService() = AgentService.instance != null
-    fun ready(ctx: Context) = hasKey(ctx) && hasMic(ctx) && hasService()
+    fun ready(ctx: Context) = hasConsent(ctx) && hasKey(ctx) && hasService()
 }
 
 /** 화면에서 볼 수 있는 간단한 실행 기록 */

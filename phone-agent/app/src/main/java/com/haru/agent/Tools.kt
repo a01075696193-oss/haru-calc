@@ -6,7 +6,6 @@ import com.anthropic.models.messages.Tool
 /** 도구 실행 결과. refresh=true면 실행 후의 새 화면 목록을 함께 돌려줍니다. */
 data class ToolOut(
     val text: String,
-    val imageB64: String? = null,
     val error: Boolean = false,
     val refresh: Boolean = true,
 )
@@ -28,13 +27,13 @@ object Tools {
     }
 
     private val idProp = prop("integer", "화면 목록의 요소 번호 [id]")
-    private val xProp = prop("integer", "x 좌표 (화면 목록/스크린샷과 같은 좌표계)")
-    private val yProp = prop("integer", "y 좌표 (화면 목록/스크린샷과 같은 좌표계)")
+    private val xProp = prop("integer", "x 좌표 (화면 목록의 @(x,y)와 같은 화면 픽셀 좌표)")
+    private val yProp = prop("integer", "y 좌표 (화면 목록의 @(x,y)와 같은 화면 픽셀 좌표)")
 
     val defs: List<Tool> = listOf(
         tool(
             "tap",
-            "요소를 탭합니다. 가능하면 id를 쓰고, 목록에 없는 곳(스크린샷에서 본 위치)만 x,y를 쓰세요.",
+            "요소를 탭합니다. 가능하면 id를 쓰고, id로 안 될 때만 x,y를 쓰세요.",
             mapOf("id" to idProp, "x" to xProp, "y" to yProp),
         ),
         tool(
@@ -96,11 +95,6 @@ object Tools {
             listOf("url"),
         ),
         tool(
-            "screenshot",
-            "현재 화면을 이미지로 봅니다. 화면 목록이 비었거나 부족할 때(게임, 지도, 사진, 웹뷰, 아이콘만 있는 버튼)만 쓰세요.",
-            emptyMap(),
-        ),
-        tool(
             "get_screen",
             "현재 화면 목록을 다시 읽습니다 (로딩을 기다린 뒤 등).",
             emptyMap(),
@@ -130,7 +124,6 @@ object Tools {
             "press_key" -> "🔘 ${a["key"]}"
             "open_app" -> "📱 앱 열기: ${a["name"]}"
             "open_url" -> "🔗 열기: ${a["url"]}"
-            "screenshot" -> "📸 화면 보는 중"
             "get_screen" -> "👀 화면 읽는 중"
             "wait" -> "⏳ 기다리는 중"
             else -> name
@@ -180,7 +173,6 @@ object Tools {
                 val r = s.openUrl(str(a, "url"))
                 settle(2000); ToolOut(r)
             }
-            "screenshot" -> ToolOut("스크린샷 (${s.agentW}x${s.agentH})", imageB64 = s.screenshot())
             "get_screen" -> ToolOut("현재 화면")
             "wait" -> {
                 val sec = ((a["seconds"] as? Number)?.toDouble() ?: 1.0).coerceIn(0.2, 10.0)
