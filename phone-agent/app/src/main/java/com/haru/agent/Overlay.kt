@@ -114,6 +114,10 @@ class Overlay(private val svc: AgentService) {
         shown = false
     }
 
+    fun setHidden(hidden: Boolean) {
+        root.visibility = if (hidden) View.GONE else View.VISIBLE
+    }
+
     fun setRunning(running: Boolean) {
         bubble.text = if (running) "■" else "🎤"
         bubble.setTextColor(Color.WHITE)

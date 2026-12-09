@@ -107,6 +107,10 @@ class AgentService : AccessibilityService() {
         }
     }
 
+    fun setBubbleHidden(hidden: Boolean) {
+        overlay?.setHidden(hidden)
+    }
+
     fun setBubbleTouchable(touchable: Boolean) {
         overlay?.setTouchable(touchable)
     }
@@ -149,6 +153,7 @@ class AgentService : AccessibilityService() {
     fun runCommand(text: String) {
         if (agent.running) return
         tts?.stop()
+        ChatStore.add(ChatStore.Who.USER, text)
         main.post {
             overlay?.setRunning(true)
             overlay?.setStatus("🗣 $text")
@@ -162,6 +167,7 @@ class AgentService : AccessibilityService() {
             }
 
             override fun onFinished(reply: String) {
+                ChatStore.add(ChatStore.Who.BOT, reply)
                 main.post {
                     overlay?.setRunning(false)
                     overlay?.setStatus(reply, idle = true)

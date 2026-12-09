@@ -5,6 +5,8 @@ import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.anthropic.errors.AnthropicIoException
 import com.anthropic.errors.AnthropicServiceException
+import com.anthropic.errors.BadRequestException
+import com.anthropic.errors.PermissionDeniedException
 import com.anthropic.errors.OverloadedException
 import com.anthropic.errors.RateLimitException
 import com.anthropic.errors.UnauthorizedException
@@ -80,6 +82,15 @@ class Agent(private val svc: AgentService) {
                 history.clear(); "요청이 너무 많아요. 잠시 후 다시 말해 주세요."
             } catch (e: OverloadedException) {
                 history.clear(); "Claude 서버가 바빠요. 잠시 후 다시 말해 주세요."
+            } catch (e: BadRequestException) {
+                history.clear()
+                if (e.message?.contains("credit balance", ignoreCase = true) == true) {
+                    "API 크레딧이 없어요. console.anthropic.com 의 Plans & Billing 에서 크레딧을 충전하면 바로 쓸 수 있어요."
+                } else {
+                    "요청에 문제가 있었어요. 새 대화로 다시 시도해 주세요."
+                }
+            } catch (e: PermissionDeniedException) {
+                history.clear(); "이 API 키로는 Claude Haiku를 쓸 수 없어요. 키의 권한을 확인해 주세요."
             } catch (e: AnthropicServiceException) {
                 history.clear(); "API 오류가 났어요 (${e.statusCode()}). ${e.message ?: ""}"
             } catch (e: AnthropicIoException) {

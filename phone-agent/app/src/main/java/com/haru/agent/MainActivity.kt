@@ -164,7 +164,9 @@ class MainActivity : Activity() {
         }
         col.addView(logView)
 
-        setContentView(ScrollView(this).apply { addView(col) })
+        val scroll = ScrollView(this).apply { addView(col) }
+        setContentView(scroll)
+        fitSystemBars(scroll)
     }
 
     override fun onResume() {

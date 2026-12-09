@@ -125,6 +125,7 @@ class ListenActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM,
         ))
         setContentView(root)
+        fitSystemBars(root, includeTop = false)
     }
 
     private fun startListening() {
