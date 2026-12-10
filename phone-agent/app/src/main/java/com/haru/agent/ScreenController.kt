@@ -4,22 +4,30 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Path
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
+import android.util.Base64
+import android.view.Display
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.accessibility.AccessibilityWindowInfo
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.ceil
+import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * 화면 읽기(접근성 트리 → 텍스트 목록)와 실제 조작(탭, 입력, 스크롤, 스와이프, 앱 열기 등).
- * 화면 이미지는 캡처하지 않고, 접근성 트리의 글자·버튼 정보만 읽습니다.
- * 좌표는 실제 화면 픽셀 좌표입니다.
+ *
+ * 좌표계: 모델에게 보여주는 좌표는 "에이전트 좌표계"로, 실제 화면을 [scale] 배 줄인 것입니다.
+ * 스크린샷도 같은 크기로 줄여서 보내므로 목록 좌표와 스크린샷 좌표가 항상 일치합니다.
  */
 class ScreenController(private val svc: AgentService) {
 
@@ -30,6 +38,9 @@ class ScreenController(private val svc: AgentService) {
 
     var screenW = 1080; private set
     var screenH = 2400; private set
+    var scale = 1f; private set
+    val agentW get() = (screenW * scale).roundToInt()
+    val agentH get() = (screenH * scale).roundToInt()
 
     init {
         refreshMetrics()
@@ -39,7 +50,19 @@ class ScreenController(private val svc: AgentService) {
         val b = svc.getSystemService(WindowManager::class.java)!!.maximumWindowMetrics.bounds
         screenW = b.width()
         screenH = b.height()
+        // 스크린샷 한 장이 약 1500 토큰 이하, 긴 변 1568px 이하가 되도록 축소
+        var s = 1f
+        while (s > 0.2f) {
+            val tw = ceil(screenW * s / 28.0)
+            val th = ceil(screenH * s / 28.0)
+            if (tw * th <= 1500 && max(screenW, screenH) * s <= 1568) break
+            s -= 0.01f
+        }
+        scale = s
     }
+
+    private fun toAgent(v: Int) = (v * scale).roundToInt()
+    private fun toScreen(v: Int) = (v / scale).roundToInt()
 
     // ───────────────────────── 화면 읽기 ─────────────────────────
 
@@ -49,7 +72,7 @@ class ScreenController(private val svc: AgentService) {
         truncated = false
         val sb = StringBuilder()
         sb.append("현재 앱: ").append(svc.currentPackage.ifEmpty { "알 수 없음" })
-            .append(" | 화면 ").append(screenW).append('x').append(screenH).append('\n')
+            .append(" | 좌표계 ").append(agentW).append('x').append(agentH).append('\n')
 
         val windows = try {
             svc.windows
@@ -74,8 +97,8 @@ class ScreenController(private val svc: AgentService) {
         if (!any) {
             svc.rootInActiveWindow?.let { walk(it, 0, sb) }
         }
-        if (els.isEmpty()) sb.append("(읽을 수 있는 요소가 없음 — 잠시 기다리거나 뒤로 가기/스크롤을 시도하세요)\n")
-        if (truncated) sb.append("(요소가 너무 많아 일부 생략됨 — 스크롤해서 나머지를 보세요)\n")
+        if (els.isEmpty()) sb.append("(읽을 수 있는 요소가 없음 — 필요하면 screenshot 도구를 쓰세요)\n")
+        if (truncated) sb.append("(요소가 너무 많아 일부 생략됨 — 스크롤하거나 screenshot 사용)\n")
         return sb.toString()
     }
 
@@ -117,7 +140,7 @@ class ScreenController(private val svc: AgentService) {
             if (n.isPassword) flags += "password"
             if (!n.isEnabled) flags += "disabled"
             if (flags.isNotEmpty()) sb.append(" [").append(flags.joinToString(",")).append(']')
-            sb.append(" @(").append(r.centerX()).append(',').append(r.centerY()).append(")\n")
+            sb.append(" @(").append(toAgent(r.centerX())).append(',').append(toAgent(r.centerY())).append(")\n")
             childDepth = depth + 1
         }
         for (i in 0 until n.childCount) {
@@ -167,7 +190,7 @@ class ScreenController(private val svc: AgentService) {
     }
 
     fun tapXY(x: Int, y: Int): String {
-        gestureTap(x, y, 60)
+        gestureTap(toScreen(x), toScreen(y), 60)
         return "($x,$y) 탭함"
     }
 
@@ -181,12 +204,12 @@ class ScreenController(private val svc: AgentService) {
             return "[$id] 위치를 길게 누름"
         }
         if (x == null || y == null) throw ToolError("id 또는 x,y가 필요해요")
-        gestureTap(x, y, 900)
+        gestureTap(toScreen(x), toScreen(y), 900)
         return "($x,$y) 길게 누름"
     }
 
     fun swipe(x1: Int, y1: Int, x2: Int, y2: Int, durationMs: Long): String {
-        gestureLine(x1, y1, x2, y2, durationMs.coerceIn(80, 3000))
+        gestureLine(toScreen(x1), toScreen(y1), toScreen(x2), toScreen(y2), durationMs.coerceIn(80, 3000))
         return "스와이프함"
     }
 
@@ -311,6 +334,64 @@ class ScreenController(private val svc: AgentService) {
             throw ToolError("이 링크를 열 앱이 없어요: $url")
         }
         return "$url 열었음"
+    }
+
+    @Volatile private var lastShotAt = 0L
+
+    /** 스크린샷을 찍되 실패하면 null (보안 화면 등). 자동 첨부용. */
+    fun tryScreenshot(): String? = try { screenshot(attempts = 1) } catch (e: Exception) {
+        AgentLog.add("화면 이미지 못 찍음: ${e.message}"); null
+    }
+
+    /** 에이전트 좌표계 크기로 줄인 JPEG(base64). 실패하면 ToolError. */
+    fun screenshot(attempts: Int = 3): String {
+        // 떠 있는 버튼·진행 말풍선이 이미지에 찍히지 않게 잠깐 숨김
+        svc.onMain { svc.setBubbleCaptureHidden(true) }
+        try {
+            Thread.sleep(90)
+            return capture(attempts)
+        } finally {
+            svc.onMain { svc.setBubbleCaptureHidden(false) }
+        }
+    }
+
+    private fun capture(attempts: Int): String {
+        var lastErr = 0
+        repeat(attempts) { attempt ->
+            // 스크린샷은 1초에 한 번만 가능
+            val wait = 1050 - (System.currentTimeMillis() - lastShotAt)
+            if (wait > 0) Thread.sleep(wait)
+            lastShotAt = System.currentTimeMillis()
+            val latch = CountDownLatch(1)
+            var bmp: Bitmap? = null
+            svc.takeScreenshot(Display.DEFAULT_DISPLAY, svc.mainExecutor,
+                object : AccessibilityService.TakeScreenshotCallback {
+                    override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
+                        try {
+                            val hb = result.hardwareBuffer
+                            val hw = Bitmap.wrapHardwareBuffer(hb, result.colorSpace)
+                            bmp = hw?.copy(Bitmap.Config.ARGB_8888, false)
+                            hb.close()
+                        } finally {
+                            latch.countDown()
+                        }
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        lastErr = errorCode
+                        latch.countDown()
+                    }
+                })
+            latch.await(5, TimeUnit.SECONDS)
+            val b = bmp
+            if (b != null) {
+                val scaled = Bitmap.createScaledBitmap(b, agentW, agentH, true)
+                val out = ByteArrayOutputStream()
+                scaled.compress(Bitmap.CompressFormat.JPEG, 70, out)
+                return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            }
+        }
+        throw ToolError("스크린샷 실패 (코드 $lastErr). 보안 화면(은행 앱 등)은 찍을 수 없어요.")
     }
 
     // ───────────────────────── 제스처 ─────────────────────────

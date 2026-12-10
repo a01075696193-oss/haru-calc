@@ -27,6 +27,10 @@ object Prefs {
     fun followUp(ctx: Context): Boolean = sp(ctx).getBoolean("follow_up", true)
     fun setFollowUp(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("follow_up", v).apply()
 
+    /** 매 단계 화면 이미지(스크린샷)도 AI에게 보여 주기 */
+    fun seeScreen(ctx: Context): Boolean = sp(ctx).getBoolean("see_screen", true)
+    fun setSeeScreen(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("see_screen", v).apply()
+
     /** 화면 위 떠 있는 마이크 버튼 표시 */
     fun bubble(ctx: Context): Boolean = sp(ctx).getBoolean("bubble", true)
     fun setBubble(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("bubble", v).apply()

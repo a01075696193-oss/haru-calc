@@ -115,8 +115,20 @@ class Overlay(private val svc: AgentService) {
         shown = false
     }
 
+    private var hiddenByUi = false
+    private var hiddenForCapture = false
+
     fun setHidden(hidden: Boolean) {
-        root.visibility = if (hidden) View.GONE else View.VISIBLE
+        hiddenByUi = hidden; applyVisibility()
+    }
+
+    /** 스크린샷 찍는 동안만 숨김 */
+    fun setCaptureHidden(hidden: Boolean) {
+        hiddenForCapture = hidden; applyVisibility()
+    }
+
+    private fun applyVisibility() {
+        root.visibility = if (hiddenByUi || hiddenForCapture) View.INVISIBLE else View.VISIBLE
     }
 
     fun setRunning(running: Boolean) {

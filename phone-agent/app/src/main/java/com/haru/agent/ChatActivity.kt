@@ -358,7 +358,7 @@ class ChatActivity : Activity(), Agent.Listener {
         when {
             !Setup.hasConsent(this) -> {
                 title("시작하기 (1/3)")
-                body("mova는 명령을 실행하는 동안 화면의 글자를 읽어 Claude로 보내고, 탭·입력으로 폰을 대신 조작해요.")
+                body("mova는 명령을 실행하는 동안 화면의 글자와 화면 이미지를 Claude로 보내고, 탭·입력으로 폰을 대신 조작해요.")
                 primary("동의하고 계속") {
                     Prefs.setConsent(this, true)
                     AgentService.instance?.refreshBubble()

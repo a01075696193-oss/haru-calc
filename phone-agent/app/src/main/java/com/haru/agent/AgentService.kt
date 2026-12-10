@@ -111,6 +111,10 @@ class AgentService : AccessibilityService() {
         overlay?.setHidden(hidden)
     }
 
+    fun setBubbleCaptureHidden(hidden: Boolean) {
+        overlay?.setCaptureHidden(hidden)
+    }
+
     fun setBubbleTouchable(touchable: Boolean) {
         overlay?.setTouchable(touchable)
     }

@@ -3,8 +3,8 @@
   필요한 기능만 켭니다:
   - canRetrieveWindowContent: 명령 실행 중 화면의 글자/버튼 목록 읽기
   - canPerformGestures: 탭, 스크롤, 스와이프
-  - 화면 캡처(canTakeScreenshot), 키 입력 가로채기(flagRequestFilterKeyEvents),
-    터치 탐색 등은 사용하지 않습니다.
+  - canTakeScreenshot: 명령 실행 중 화면 이미지를 AI에게 보여 주기
+  - 키 입력 가로채기(flagRequestFilterKeyEvents), 터치 탐색 등은 사용하지 않습니다.
   isAccessibilityTool="false": 장애인 보조 도구가 아니라 음성 비서 앱임을 정직하게 표시.
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
@@ -13,6 +13,7 @@
     android:accessibilityFlags="flagRetrieveInteractiveWindows|flagReportViewIds|flagIncludeNotImportantViews"
     android:canPerformGestures="true"
     android:canRetrieveWindowContent="true"
+    android:canTakeScreenshot="true"
     android:description="@string/a11y_desc"
     android:isAccessibilityTool="false"
     android:notificationTimeout="100"

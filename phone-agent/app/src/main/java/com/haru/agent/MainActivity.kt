@@ -144,6 +144,11 @@ class MainActivity : Activity() {
 
         h("옵션")
         CheckBox(this).apply {
+            text = "화면 이미지도 AI에게 보여 주기 (더 정확해요, 요청당 토큰 조금 더)"
+            isChecked = Prefs.seeScreen(this@MainActivity)
+            setOnCheckedChangeListener { _, v -> Prefs.setSeeScreen(this@MainActivity, v) }
+        }.also { col.addView(it) }
+        CheckBox(this).apply {
             text = "답을 소리 내어 읽기"
             isChecked = Prefs.speak(this@MainActivity)
             setOnCheckedChangeListener { _, v -> Prefs.setSpeak(this@MainActivity, v) }
@@ -211,9 +216,9 @@ class MainActivity : Activity() {
         const val DISCLOSURE =
             "mova ai는 접근성 서비스(AccessibilityService) API를 사용합니다.\n\n" +
                 "• 읽는 정보: 명령을 실행하는 동안 화면에 보이는 글자, 버튼 이름, 입력칸 내용 등 화면 구성 정보. " +
-                "화면 이미지(스크린샷)는 찍지 않고, 비밀번호 칸은 가려진 상태(●●●)로만 보입니다.\n" +
+                "그리고 화면 이미지(스크린샷). 비밀번호 칸은 가려진 상태(●●●)로만 보이고, 은행 앱 같은 보안 화면은 이미지가 찍히지 않습니다. 이미지는 아래 옵션에서 끌 수 있습니다.\n" +
                 "• 하는 일: 사용자가 말한 명령을 수행하기 위해 탭, 글자 입력, 스크롤, 뒤로 가기, 앱 열기를 대신합니다.\n" +
-                "• 전송: 명령과 그때의 화면 정보는 명령 처리를 위해 Anthropic(Claude API)으로 전송됩니다. " +
+                "• 전송: 명령과 그때의 화면 정보·이미지는 명령 처리를 위해 Anthropic(Claude API)으로 전송됩니다. " +
                 "명령을 실행하지 않을 때는 화면 내용을 읽거나 보내지 않습니다 (지금 열린 앱 이름만 기기 안에서 확인).\n" +
                 "• 저장: API 키와 설정은 이 폰의 앱 전용 저장소에만 저장되며, API 키는 Anthropic API 호출에만 쓰입니다.\n" +
                 "• 언제든 이 화면에서 동의를 철회하거나 접근성 설정에서 서비스를 끌 수 있습니다."
