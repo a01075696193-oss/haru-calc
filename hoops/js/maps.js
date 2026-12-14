@@ -84,7 +84,7 @@ export function buildMap(id, renderer, mobile) {
     const wall = new THREE.Mesh(new THREE.CylinderGeometry(32, 32, 20, 48, 1, true), new THREE.MeshStandardMaterial({ color: 0x0a0b10, side: THREE.BackSide, roughness: 1 }));
     wall.position.set(0, 10, 5); scene.add(wall);
     hoop = new Hoop(scene, { stanchion: 'arena', padColor: 0x0f1d3a, poleColor: 0x1a1f2b, accent: 0x8c1d2a });
-    bloom = { strength: 0.45, radius: 0.55, threshold: 0.92 }; exposure = 1.05;
+    bloom = { strength: 0.32, radius: 0.5, threshold: 0.97 }; exposure = 0.95;
   }
 
   if (id === 'rooftop') {
@@ -155,7 +155,7 @@ export function buildMap(id, renderer, mobile) {
     const legs = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.1, 2.6), new THREE.MeshStandardMaterial({ color: 0x222222, wireframe: true })); legs.position.set(-9, 1.55, 16); scene.add(legs);
     for (let i = 0; i < 3; i++) { const ac = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1, 1.4), new THREE.MeshStandardMaterial({ color: 0x8a8f96, metalness: 0.5, roughness: 0.5 })); ac.position.set(8.5 + (i % 2) * 1.6, 0.5, 14 + i * 1.6); ac.castShadow = true; scene.add(ac); }
     hoop = new Hoop(scene, { stanchion: 'street', padColor: 0x1b1b1b, poleColor: 0x2b2f38 });
-    bloom = { strength: 0.85, radius: 0.6, threshold: 0.75 }; exposure = 1.1;
+    bloom = { strength: 0.7, radius: 0.6, threshold: 0.93 }; exposure = 1.0;
   }
 
   if (id === 'beach') {

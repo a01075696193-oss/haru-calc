@@ -1,9 +1,196 @@
 {
-  "player": { "file": "assets/dev/Xbot.glb", "height": 1.96 },
-  "opponentTint": "#5a8cff",
+  "player": {
+    "file": "assets/player/player.glb",
+    "height": 1.96
+  },
   "clips": {
-    "idle": { "file": "assets/dev/Xbot.glb", "name": "idle" },
-    "walk": { "file": "assets/dev/Xbot.glb", "name": "walk" },
-    "run": { "file": "assets/dev/Xbot.glb", "name": "run" }
+    "idle": {
+      "file": "assets/player/idle.glb"
+    },
+    "walk": {
+      "file": "assets/player/walk.glb"
+    },
+    "run": {
+      "file": "assets/player/run.glb"
+    },
+    "dribbleIdle": {
+      "file": "assets/player/dribble.json"
+    },
+    "dribbleRun": {
+      "file": "assets/player/dribbleRun.json"
+    },
+    "defense": {
+      "file": "assets/player/defense.json"
+    },
+    "shoot": {
+      "file": "assets/player/shoot.json",
+      "keys": [
+        [
+          0,
+          0.05
+        ],
+        [
+          0.17,
+          0.4
+        ],
+        [
+          0.5,
+          0.7
+        ],
+        [
+          0.9,
+          0.84
+        ],
+        [
+          1.25,
+          1.35
+        ]
+      ],
+      "vertical": true,
+      "holdsBall": true
+    },
+    "dunk": {
+      "file": "assets/player/dunk.json",
+      "keys": [
+        [
+          0,
+          0.45
+        ],
+        [
+          0.22,
+          0.97
+        ],
+        [
+          0.64,
+          1.3
+        ],
+        [
+          1.09,
+          1.55
+        ],
+        [
+          1.35,
+          1.9
+        ]
+      ],
+      "vertical": true,
+      "holdsBall": true
+    },
+    "layup": {
+      "file": "assets/player/layup.json",
+      "keys": [
+        [
+          0,
+          0.1
+        ],
+        [
+          0.3,
+          0.57
+        ],
+        [
+          0.62,
+          0.85
+        ],
+        [
+          0.95,
+          1.25
+        ]
+      ],
+      "vertical": true,
+      "holdsBall": true
+    },
+    "block": {
+      "file": "assets/player/block.json",
+      "keys": [
+        [
+          0,
+          0.2
+        ],
+        [
+          0.38,
+          0.6
+        ],
+        [
+          0.75,
+          0.95
+        ]
+      ],
+      "vertical": true
+    },
+    "cross": {
+      "file": "assets/player/cross.json",
+      "keys": [
+        [
+          0,
+          0.4
+        ],
+        [
+          0.42,
+          1.15
+        ]
+      ]
+    },
+    "spin": {
+      "file": "assets/player/spin.json",
+      "keys": [
+        [
+          0,
+          0.2
+        ],
+        [
+          0.62,
+          1.35
+        ]
+      ],
+      "ownsYaw": true
+    },
+    "steal": {
+      "file": "assets/player/steal.json",
+      "keys": [
+        [
+          0,
+          0.45
+        ],
+        [
+          0.45,
+          1.2
+        ]
+      ]
+    },
+    "fall": {
+      "file": "assets/player/fall.glb",
+      "keys": [
+        [
+          0,
+          0
+        ],
+        [
+          1.0,
+          1.7
+        ]
+      ]
+    },
+    "getup": {
+      "file": "assets/player/fall.glb",
+      "keys": [
+        [
+          0,
+          1.7
+        ],
+        [
+          0.7,
+          0.6
+        ]
+      ]
+    },
+    "celebrate": {
+      "file": "assets/player/victory.glb",
+      "loop": true
+    }
+  },
+  "opponentTextures": {
+    "base": "assets/player/opp_base.webp",
+    "normal": "assets/player/opp_normal.webp",
+    "mr": "assets/player/opp_mr.webp"
   }
 }

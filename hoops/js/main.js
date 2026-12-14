@@ -60,18 +60,27 @@ async function loadAssets() {
   if (!manifest) throw new Error('manifest');
   const files = new Set([manifest.player.file, ...(manifest.opponent ? [manifest.opponent.file] : []), ...Object.values(manifest.clips).map((c) => c.file)]);
   const loaded = {};
-  await Promise.all([...files].map(async (f) => { loaded[f] = await loadGLB(f); }));
+  await Promise.all([...files].map(async (f) => {
+    if (f.endsWith('.json')) { progress.total++; const j = await (await fetch(f)).json(); progress.done++; setLoad(progress.done / progress.total); loaded[f] = { animations: [THREE.AnimationClip.parse(j)] }; }
+    else loaded[f] = await loadGLB(f);
+  }));
   const clips = {};
   for (const [k, c] of Object.entries(manifest.clips)) {
     const anims = loaded[c.file].animations;
     const clip = c.name ? anims.find((a) => a.name === c.name) : anims[c.index || 0];
-    if (clip) { clips[k] = clip; if (c.speed) clips[k].userData = { speed: c.speed }; }
+    if (clip) { clips[k] = clip.clone(); clips[k].userData = { ...c }; }
   }
   const mk = (m) => ({ scene: loaded[m.file].scene, clips, yaw: m.yaw || 0, height: m.height || 1.96, tint: m.tint });
   const textureLoader = new THREE.TextureLoader();
-  let oppMap = null;
-  if (manifest.opponentTexture) { oppMap = await textureLoader.loadAsync(manifest.opponentTexture); oppMap.flipY = false; oppMap.colorSpace = THREE.SRGBColorSpace; }
-  templates = { a: mk(manifest.player), b: manifest.opponent ? mk(manifest.opponent) : { ...mk(manifest.player), tint: manifest.opponentTint || '#8fb4ff' }, oppMap };
+  let oppMaps = null;
+  if (manifest.opponentTextures) {
+    oppMaps = {};
+    await Promise.all(Object.entries(manifest.opponentTextures).map(async ([k, url]) => {
+      const t = await textureLoader.loadAsync(url); t.flipY = false; if (k === 'base') t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 4; oppMaps[k] = t;
+    }));
+  }
+  templates = { a: mk(manifest.player), b: manifest.opponent ? mk(manifest.opponent) : { ...mk(manifest.player), tint: manifest.opponentTint }, oppMaps };
 }
 
 // ---------------- visuals for a match ----------------
@@ -88,7 +97,7 @@ function setupWorld(mapId) {
   ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.12, 48, 32), bm);
   ballMesh.castShadow = true; world.scene.add(ballMesh);
   // characters
-  chars = [new Character(templates.a, { height: templates.a.height }), new Character(templates.b, { height: templates.b.height * 0.985, tint: templates.b.tint, map: templates.oppMap })];
+  chars = [new Character(templates.a, { height: templates.a.height }), new Character(templates.b, { height: templates.b.height * 0.985, tint: templates.b.tint, maps: templates.oppMaps })];
   for (const c of chars) world.scene.add(c.root);
 }
 
@@ -256,18 +265,22 @@ function interpSnap() {
 
 // ---------------- rendering a snapshot ----------------
 const camState = { pos: new THREE.Vector3(), look: new THREE.Vector3(), init: false, shake: 0 };
-const prevBall = new THREE.Vector3();
+const prevBall = new THREE.Vector3(), ballBlend = new THREE.Vector3();
 function renderSnap(s, dt) {
-  // ball
-  const bp = new THREE.Vector3(s.b.x, s.b.y, s.b.z);
+  // characters first (hands need to be posed before the ball is placed)
+  s.p.forEach((p, i) => chars[i].update(dt, p, (p.hasBall || p.ballMode === 'follow' || p.ballMode === 'rim') ? s.b : null));
+  // ball: physics position, but sits in the hands while a mocap move holds it; blends out on release
+  const phys = new THREE.Vector3(s.b.x, s.b.y, s.b.z);
+  let bp = phys.clone();
+  const h = s.holder >= 0 ? chars[s.holder] : null;
+  if (h && h.holdsBall && s.p[s.holder].hasBall) { const hb = h.handBall(); if (hb) { bp.copy(hb); ballBlend.copy(hb).sub(phys); } }
+  else { ballBlend.multiplyScalar(Math.exp(-dt * 10)); bp.add(ballBlend); }
   const bv = bp.clone().sub(prevBall); prevBall.copy(bp);
   ballMesh.position.copy(bp);
   if (s.holder < 0) { // roll / backspin
     const sp = bv.length();
     if (sp > 1e-4 && sp < 1) { const axis = new THREE.Vector3(bv.z, 0, -bv.x).normalize(); if (axis.lengthSq() > 0) ballMesh.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, sp / 0.12 * (bv.y > 0 ? -1 : 1))); }
   } else { ballMesh.rotation.x += dt * 9; }
-  // characters
-  s.p.forEach((p, i) => chars[i].update(dt, p, (p.hasBall || p.ballMode === 'follow' || p.ballMode === 'rim') ? s.b : null));
   // net
   world.hoop.stepNet(Math.min(dt, 1 / 30), { pos: bp, r: 0.12 });
   // hoop shake after dunk

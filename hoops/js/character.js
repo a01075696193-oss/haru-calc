@@ -79,15 +79,20 @@ export class Character {
   // template: {scene, animations, clipMap, height, jerseyMap?}
   constructor(template, opts = {}) {
     this.root = new THREE.Group();
+    this.root.rotation.order = 'YXZ';
     this.model = skClone(template.scene);
     this.model.traverse((o) => {
       if (o.isMesh) {
         o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
         if (o.material) {
           o.material = o.material.clone();
-          if (opts.tint && o.material.color) o.material.color.multiply(new THREE.Color(opts.tint));
-          if (opts.map && o.material.map) { o.material.map = opts.map; }
-          o.material.envMapIntensity = 0.9;
+          if (opts.tint && opts.tint !== '#ffffff' && o.material.color) o.material.color.multiply(new THREE.Color(opts.tint));
+          if (opts.maps) {
+            if (opts.maps.base) o.material.map = opts.maps.base;
+            if (opts.maps.normal && o.material.normalMap) o.material.normalMap = opts.maps.normal;
+            if (opts.maps.mr) { if (o.material.roughnessMap) o.material.roughnessMap = opts.maps.mr; if (o.material.metalnessMap) o.material.metalnessMap = opts.maps.mr; }
+          }
+          o.material.envMapIntensity = 0.6;
         }
       }
     });
@@ -118,37 +123,75 @@ export class Character {
   }
 
   has(k) { return !!this.actions[k]; }
+  meta(k) { return (this.actions[k] && this.actions[k].getClip().userData) || {}; }
+
+  // game time inside an action -> clip time (piecewise linear through manifest keys)
+  clipTime(k, t, dur) {
+    const a = this.actions[k], clip = a.getClip(), keys = this.meta(k).keys;
+    if (!keys) return Math.min(clip.duration - 1e-3, t * clip.duration / Math.max(0.01, dur || clip.duration));
+    if (t <= keys[0][0]) return keys[0][1];
+    for (let i = 1; i < keys.length; i++) {
+      if (t <= keys[i][0]) { const [g0, c0] = keys[i - 1], [g1, c1] = keys[i]; return c0 + (c1 - c0) * (t - g0) / (g1 - g0); }
+    }
+    const [gl, cl] = keys[keys.length - 1];
+    return Math.min(clip.duration - 1e-3, cl + (t - gl) * 0.6);
+  }
+
+  // where a ball held in both hands sits (world)
+  handBall() {
+    const b = this.bones; if (!b.lHand || !b.rHand) return null;
+    const l = b.lHand.getWorldPosition(new THREE.Vector3()), r = b.rHand.getWorldPosition(new THREE.Vector3());
+    const yaw = this.root.rotation.y, fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    const mid = l.clone().add(r).multiplyScalar(0.5);
+    const sep = l.distanceTo(r);
+    if (sep > 0.42) { // one-handed: sit on the higher hand
+      const hi = l.y > r.y ? l : r; return hi.clone().addScaledVector(UP, 0.1).addScaledVector(fwd, 0.04);
+    }
+    return mid.addScaledVector(fwd, 0.06).addScaledVector(UP, 0.03);
+  }
 
   // s = visual state from the simulation
   update(dt, s, ballPos) {
     const b = this.bones;
-    this.root.position.set(s.x, s.y || 0, s.z);
-    // facing
-    this.root.rotation.y = s.yaw + (s.spinYaw || 0);
-    // fall: rotate whole body back
-    const fallT = s.act === 'fall' ? Math.min(1, s.actT / 0.35) : (s.act === 'getup' ? 1 - Math.min(1, s.actT / 0.6) : 0);
-    this.root.rotation.x = -fallT * 1.45;
-    this.root.position.y += fallT * 0.25;
+    const act = s.act, t = s.actT || 0;
+    const actKey = act && this.has(act) ? act : null;
+    const am = actKey ? this.meta(actKey) : {};
+    this.actKey = actKey; this.holdsBall = !!am.holdsBall;
+    this.root.position.set(s.x, am.vertical ? 0 : (s.y || 0), s.z);
+    this.root.rotation.y = s.yaw + (am.ownsYaw ? 0 : (s.spinYaw || 0));
+    // procedural fall if the rig has no fall clip
+    const fallT = !actKey && act === 'fall' ? Math.min(1, t / 0.35) : (!actKey && act === 'getup' ? 1 - Math.min(1, t / 0.6) : 0);
+    this.fallT = fallT;
+    this.root.rotation.x = -fallT * 1.05;
+    this.root.position.y += fallT * 0.12;
 
-    // ---- clip layer ----
+    // ---- clip layer (cross-faded) ----
     const speed = Math.hypot(s.vx || 0, s.vz || 0);
-    const run = Math.min(1, speed / 4.5), walk = Math.min(1, speed / 1.5);
-    const w = {};
+    const run = Math.min(1, Math.max(0, (speed - 1.5) / 3)), walk = Math.min(1, speed / 1.5);
     const D = s.hasBall;
     const idleKey = D && this.has('dribbleIdle') ? 'dribbleIdle' : (!D && s.defense && this.has('defense') ? 'defense' : 'idle');
     const runKey = D && this.has('dribbleRun') ? 'dribbleRun' : 'run';
+    const moveKey = D && this.has('dribbleRun') ? 'dribbleRun' : (s.defense && !D && this.has('defense') ? 'defense' : 'walk');
+    const w = {};
     w[idleKey] = 1 - walk;
-    if (this.has('walk')) { w.walk = walk * (1 - run); w[runKey] = (w[runKey] || 0) + run; }
-    else w[runKey] = (w[runKey] || 0) + walk;
-    let shotClip = null;
-    const actMap = { shoot: 'shoot', dunk: 'dunk', layup: 'layup', steal: 'steal', fall: 'fall', getup: 'getup', cross: 'cross', spin: 'spin', block: 'block', celebrate: 'celebrate' };
-    if (s.act && actMap[s.act] && this.has(actMap[s.act])) shotClip = actMap[s.act];
+    if (moveKey === 'walk' && this.has('walk')) { w.walk = walk * (1 - run); w[runKey] = (w[runKey] || 0) + walk * run; }
+    else w[moveKey] = (w[moveKey] || 0) + walk;
+    if (!this.fw) this.fw = {};
+    const fade = actKey ? 18 : 9;
+    let sum = 0;
     for (const [k, a] of Object.entries(this.actions)) {
-      let target = (w[k] || 0);
-      if (shotClip) target = k === shotClip ? 1 : 0;
-      a.weight = target; a.setEffectiveWeight(target);
-      if (k === shotClip && s.actT !== undefined) { a.time = Math.min(a.getClip().duration * (s.actRate || 1), s.actT) / (s.actRate || 1) * 1; a.timeScale = 0; a.time = Math.min(a.getClip().duration - 0.001, s.actT * (a.getClip().duration / (s.actDur || a.getClip().duration))); }
-      else if (k === runKey || k === 'walk' || k === 'run') a.timeScale = Math.max(0.6, speed / (k === 'walk' ? 1.4 : 4.2));
+      const target = actKey ? (k === actKey ? 1 : 0) : (w[k] || 0);
+      const cur = this.fw[k] || 0;
+      const nw = cur + (target - cur) * Math.min(1, dt * fade);
+      this.fw[k] = nw < 1e-3 && target === 0 ? 0 : nw; sum += this.fw[k];
+    }
+    for (const [k, a] of Object.entries(this.actions)) {
+      const wt = sum > 0 ? this.fw[k] / sum : 0;
+      a.setEffectiveWeight(wt);
+      if (k === actKey && !this.meta(k).loop) { a.timeScale = 0; a.time = this.clipTime(k, t, s.actDur); }
+      else if (k === 'dribbleRun' || k === 'run') a.timeScale = Math.max(0.7, speed / 5);
+      else if (k === 'walk') a.timeScale = Math.max(0.6, speed / 1.4);
+      else if (k === 'defense') a.timeScale = 0.6 + Math.min(1, speed / 3) * 0.6;
       else a.timeScale = 1;
     }
     this.mixer.update(dt);
@@ -158,72 +201,66 @@ export class Character {
     if (!b.hips) return;
     const yaw = this.root.rotation.y;
     const fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), right = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw));
-    const act = s.act, t = s.actT || 0;
+    const baseHasPose = (idleKey === 'dribbleIdle' || idleKey === 'defense');
 
-    // athletic crouch (defense / dribble / gathering for a jump / landing)
-    let wantCrouch = 0;
-    if (!shotClip) {
-      if (s.defense && act !== 'steal' && act !== 'block') wantCrouch = 0.85;
-      else if (D && !act) wantCrouch = 0.42;
+    if (!actKey) {
+      // crouch only where the clips don't already provide it
+      let wantCrouch = 0;
+      if (!baseHasPose) { if (s.defense && act !== 'steal' && act !== 'block') wantCrouch = 0.85; else if (D && !act) wantCrouch = 0.42; }
       if (act === 'cross') wantCrouch = 0.75;
       if (act === 'spin') wantCrouch = 0.6;
-      if ((act === 'shoot' && t < 0.17) || (act === 'dunk' && t < 0.22) || (act === 'block' && t < 0.05)) wantCrouch = 1;
+      if ((act === 'shoot' && t < 0.17) || (act === 'dunk' && t < 0.22)) wantCrouch = 1;
       if (act === 'steal') wantCrouch = 0.7;
       if ((s.y || 0) > 0.02) wantCrouch = 0;
       if (this.wasAir && !(s.y > 0.02)) this.landT = 0.18;
-    }
-    this.wasAir = (s.y || 0) > 0.02;
-    if (this.landT > 0) { this.landT -= dt; wantCrouch = Math.max(wantCrouch, 0.7); }
-    this.crouch += (wantCrouch - this.crouch) * Math.min(1, dt * 14);
-    if (!shotClip && act !== 'fall' && act !== 'getup') {
-      if ((s.y || 0) > 0.02) this.tuckLegs(fwd, right, Math.min(1, s.y * 2));
-      else this.applyCrouch(this.crouch, fwd, right);
-    }
-
-    // forward lean while running
-    const leanT = Math.min(1, speed / 6) * 0.22 + (act === 'steal' ? 0.35 * Math.sin(Math.min(1, t / 0.45) * Math.PI) : 0);
-    this.lean += (leanT - this.lean) * Math.min(1, dt * 8);
-    rotAxis(b.spine, right, -this.lean * 0.6); rotAxis(b.spine1 || b.spine2, right, -this.lean * 0.4);
-
-    if (s.defense && !shotClip && act !== 'steal' && act !== 'block' && act !== 'fall') {
-      // active hands: arms out wide
-      const o = Math.sin(performance.now() / 260 + s.x) * 0.08;
-      rotAxis(b.lArm, fwd, -0.55 - o); rotAxis(b.rArm, fwd, 0.55 + o);
-      rotAxis(b.lArm, right, -0.35); rotAxis(b.rArm, right, -0.35);
+      this.wasAir = (s.y || 0) > 0.02;
+      if (this.landT > 0) { this.landT -= dt; wantCrouch = Math.max(wantCrouch, 0.7); }
+      this.crouch += (wantCrouch - this.crouch) * Math.min(1, dt * 14);
+      if (this.fallT > 0) {
+        const k = this.fallT;
+        rotAxis(b.lUpLeg, right, -1.3 * k); rotAxis(b.rUpLeg, right, -1.0 * k);
+        rotAxis(b.lLeg, right, 1.5 * k); rotAxis(b.rLeg, right, 0.9 * k);
+        rotAxis(b.spine, right, -0.35 * k); rotAxis(b.neck, right, -0.3 * k);
+        rotAxis(b.lArm, right, 0.9 * k); rotAxis(b.rArm, right, 0.9 * k);
+      }
+      if (act !== 'fall' && act !== 'getup') {
+        if ((s.y || 0) > 0.02) this.tuckLegs(fwd, right, Math.min(1, s.y * 2));
+        else this.applyCrouch(this.crouch, fwd, right);
+      }
+      if (!this.has('dribbleRun')) {
+        const leanT = Math.min(1, speed / 6) * 0.22;
+        this.lean += (leanT - this.lean) * Math.min(1, dt * 8);
+        rotAxis(b.spine, right, -this.lean * 0.6);
+      }
+      if (s.defense && !this.has('defense') && act !== 'steal' && act !== 'block' && act !== 'fall') {
+        rotAxis(b.lArm, fwd, -0.55); rotAxis(b.rArm, fwd, 0.55);
+      }
+      if (act === 'steal') {
+        const k = Math.sin(Math.min(1, t / 0.45) * Math.PI);
+        const tgt = s.reach ? new THREE.Vector3(s.reach.x, s.reach.y, s.reach.z) : b.rHand.getWorldPosition(new THREE.Vector3()).addScaledVector(fwd, 0.6);
+        solveIK(b.rArm, b.rFore, b.rHand, tgt, b.rArm.getWorldPosition(new THREE.Vector3()).addScaledVector(right, 0.5).addScaledVector(UP, -0.5), k);
+      }
+      if (act === 'block') {
+        const k = Math.min(1, t / 0.15);
+        for (const [up, lo, hand, side] of [[b.lArm, b.lFore, b.lHand, -1], [b.rArm, b.rFore, b.rHand, 1]]) {
+          const sp = up.getWorldPosition(new THREE.Vector3());
+          solveIK(up, lo, hand, sp.clone().addScaledVector(UP, 0.75).addScaledVector(fwd, 0.18).addScaledVector(right, side * 0.12), sp.clone().addScaledVector(right, side).addScaledVector(fwd, -0.3), k);
+        }
+      }
     }
 
     // hands on the ball
-    if (ballPos && !shotClip) this.handsOnBall(s, ballPos, fwd, right, dt);
-    else if (ballPos && shotClip === 'shoot' && D) this.handsOnBall(s, ballPos, fwd, right, dt);
-    if (act === 'steal' && !shotClip) {
-      const k = Math.sin(Math.min(1, t / 0.45) * Math.PI);
-      const tgt = s.reach ? new THREE.Vector3(s.reach.x, s.reach.y, s.reach.z) : b.rHand.getWorldPosition(new THREE.Vector3()).addScaledVector(fwd, 0.6);
-      solveIK(b.rArm, b.rFore, b.rHand, tgt, _v4.copy(b.rArm.getWorldPosition(new THREE.Vector3())).addScaledVector(right, 0.5).addScaledVector(UP, -0.5), k);
+    if (ballPos) {
+      if (s.ballMode === 'dribble' || s.ballMode === 'rim') this.handsOnBall(s, ballPos, fwd, right, dt);
+      else if (!this.holdsBall && (s.ballMode === 'hold' || s.ballMode === 'shoot' || s.ballMode === 'dunk')) this.handsOnBall(s, ballPos, fwd, right, dt);
+      else if (!actKey && s.ballMode === 'follow') this.handsOnBall(s, ballPos, fwd, right, dt);
     }
-    if (act === 'block' && !shotClip) {
-      const k = Math.min(1, t / 0.15);
-      for (const [up, lo, hand, side] of [[b.lArm, b.lFore, b.lHand, -1], [b.rArm, b.rFore, b.rHand, 1]]) {
-        if (!up) continue;
-        const sp = up.getWorldPosition(new THREE.Vector3());
-        solveIK(up, lo, hand, sp.clone().addScaledVector(UP, 0.75).addScaledVector(fwd, 0.18).addScaledVector(right, side * 0.12), sp.clone().addScaledVector(right, side).addScaledVector(fwd, -0.3), k);
-      }
-    }
-    if (act === 'celebrate' && !shotClip) {
-      for (const [up, lo, hand, side] of [[b.lArm, b.lFore, b.lHand, -1], [b.rArm, b.rFore, b.rHand, 1]]) {
-        const sp = up.getWorldPosition(new THREE.Vector3());
-        const pump = Math.abs(Math.sin(t * 7)) * 0.2;
-        solveIK(up, lo, hand, sp.clone().addScaledVector(UP, 0.45 + pump).addScaledVector(right, side * 0.32), sp.clone().addScaledVector(right, side).addScaledVector(UP, -0.3), Math.min(1, t * 4));
-      }
-    }
-    // head looks at the ball / hoop
-    if (b.head && b.neck) {
-      const look = s.lookAt ? new THREE.Vector3(s.lookAt.x, s.lookAt.y, s.lookAt.z) : null;
-      if (look) {
-        const hp = b.head.getWorldPosition(new THREE.Vector3());
-        const dir = look.sub(hp); dir.y = 0; dir.normalize();
-        let ang = Math.atan2(dir.x, dir.z) - yaw; ang = Math.atan2(Math.sin(ang), Math.cos(ang));
-        rotAxis(b.neck, UP, THREE.MathUtils.clamp(ang, -0.9, 0.9) * 0.6);
-      }
+    // head turns toward the ball / man
+    if (b.head && b.neck && !actKey && s.lookAt) {
+      const hp = b.head.getWorldPosition(new THREE.Vector3());
+      const dir = new THREE.Vector3(s.lookAt.x, s.lookAt.y, s.lookAt.z).sub(hp); dir.y = 0; dir.normalize();
+      let ang = Math.atan2(dir.x, dir.z) - yaw; ang = Math.atan2(Math.sin(ang), Math.cos(ang));
+      rotAxis(b.neck, UP, THREE.MathUtils.clamp(ang, -0.9, 0.9) * 0.45);
     }
   }
 
@@ -270,11 +307,11 @@ export class Character {
       const top = ball.clone().addScaledVector(UP, 0.13);
       const waist = b.hips.getWorldPosition(new THREE.Vector3()).y;
       const tgt = top.clone(); if (tgt.y < waist - 0.12) tgt.y = waist - 0.12;
-      solveIK(up, lo, ha, tgt, pole, 1);
+      solveIK(up, lo, ha, tgt, pole, 0.9);
       // wrist pushes the ball down
       rotAxis(ha, right, 0.5 * side * 0 + 0.45);
       // guard arm up and out
-      if (up2) { const g = up2.getWorldPosition(new THREE.Vector3()); solveIK(up2, lo2, ha2, g.clone().addScaledVector(fwd, 0.4).addScaledVector(right, -side * 0.35).addScaledVector(UP, -0.35), pole2, 0.75); }
+      if (up2) { const g = up2.getWorldPosition(new THREE.Vector3()); solveIK(up2, lo2, ha2, g.clone().addScaledVector(fwd, 0.4).addScaledVector(right, -side * 0.35).addScaledVector(UP, -0.35), pole2, this.has('dribbleIdle') ? 0 : 0.75); }
     } else if (s.ballMode === 'hold' || s.ballMode === 'shoot' || s.ballMode === 'dunk') {
       // two hands: shooting hand behind/below, guide hand on side
       const behind = ball.clone().addScaledVector(fwd, -0.11).addScaledVector(UP, -0.03);
