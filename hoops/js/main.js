@@ -4,6 +4,7 @@ import { EffectComposer } from '../vendor/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from '../vendor/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from '../vendor/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from '../vendor/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from '../vendor/jsm/postprocessing/ShaderPass.js';
 import { MAPS, buildMap } from './maps.js';
 import { ballTexture, ballBump } from './textures.js';
 import { Game, blankInput, WIN_SCORE } from './game.js';
@@ -29,14 +30,52 @@ const camera = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, 0.05, 3
 camera.position.set(0, 4, 14);
 
 let composer, bloomPass, world = null, currentMap = null;
+// Post-processing needs float render targets. Some phones/GPUs can't render to them (or overflow half
+// floats to Infinity, which the bloom smears into a fully white screen), so: check support up front,
+// scrub NaN/Inf and clamp HDR values before the bloom, and keep a direct-render fallback ("safe" mode).
+const gl = renderer.getContext();
+const canFloatRT = renderer.capabilities.isWebGL2 && !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+let safeRender = /[?&]safe/.test(location.search) || !canFloatRT || localStorage.getItem('hoopsSafe') === '1';
+const SanitizeShader = {
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
+    void main(){ vec4 c = texture2D(tDiffuse, vUv);
+      if (c.r != c.r || c.g != c.g || c.b != c.b || c.r > 6e4 || c.g > 6e4 || c.b > 6e4) c.rgb = vec3(0.0);
+      gl_FragColor = vec4(clamp(c.rgb, 0.0, 24.0), 1.0); }`,
+};
 function makeComposer(scene) {
-  const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: mobile ? 2 : 4 });
+  if (composer) composer.dispose();
+  composer = null; bloomPass = null;
+  if (safeRender) return;
+  const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: mobile ? 0 : 4 });
   composer = new EffectComposer(renderer, rt);
   composer.setPixelRatio(renderer.getPixelRatio());
   composer.addPass(new RenderPass(scene, camera));
+  composer.addPass(new ShaderPass(SanitizeShader));
   bloomPass = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.4, 0.5, 0.9);
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
+}
+function applyBloom() {
+  if (bloomPass && world) { bloomPass.strength = world.bloom.strength; bloomPass.radius = world.bloom.radius; bloomPass.threshold = world.bloom.threshold; }
+}
+function draw() {
+  if (composer) composer.render(); else renderer.render(world.scene, camera);
+}
+// Watchdog: if the post-processed picture comes out (almost) all white for a while, switch to safe mode.
+const probe = new Uint8Array(4); let whiteRun = 0, watchFrames = 0;
+function watchdog() {
+  if (!composer || watchFrames > 720) return;
+  watchFrames++;
+  if (watchFrames % 20) return;
+  const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight; let white = 0, n = 0;
+  for (let i = 1; i <= 4; i++) for (let j = 1; j <= 3; j++) {
+    gl.readPixels(Math.floor(w * i / 5), Math.floor(h * j / 4), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, probe); n++;
+    if (probe[0] > 238 && probe[1] > 238 && probe[2] > 238) white++;
+  }
+  whiteRun = white >= n - 1 ? whiteRun + 1 : 0;
+  if (whiteRun >= 3) { console.warn('white screen detected, switching to safe rendering'); safeRender = true; localStorage.setItem('hoopsSafe', '1'); makeComposer(world.scene); }
 }
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -90,8 +129,7 @@ function setupWorld(mapId) {
   world = buildMap(mapId, renderer, mobile);
   currentMap = mapId;
   renderer.toneMappingExposure = world.exposure;
-  makeComposer(world.scene);
-  bloomPass.strength = world.bloom.strength; bloomPass.radius = world.bloom.radius; bloomPass.threshold = world.bloom.threshold;
+  makeComposer(world.scene); applyBloom();
   // ball
   const bm = new THREE.MeshPhysicalMaterial({ map: ballTexture(renderer), bumpMap: ballBump(renderer), bumpScale: 1.5, roughness: 0.72, sheen: 0.3, sheenRoughness: 0.8 });
   ballMesh = new THREE.Mesh(new THREE.SphereGeometry(0.12, 48, 32), bm);
@@ -184,7 +222,7 @@ function startMatch({ map, mode, me = 0, diff }) {
   $('nameA').textContent = S.names[S.me]; $('nameB').textContent = S.names[1 - S.me];
   show('hud'); hideScreens();
   sound.init(); sound.setAmbience(ambience(), map === 'arena'); sound.whistle();
-  camState.init = false;
+  camState.init = false; watchFrames = 0; whiteRun = 0;
 }
 
 function endToMenu() {
@@ -244,7 +282,7 @@ function frame() {
     world.update(timeT, S.snap ? S.snap.hype : 0);
     if (S.snap) renderSnap(S.snap, dt);
     else menuCamera(dt);
-    composer.render();
+    draw(); watchdog();
   }
 }
 
@@ -482,7 +520,7 @@ $('joinGo').addEventListener('click', async () => {
   };
   net.onClose = () => { if (S.mode === 'guest') { pop('호스트 연결 끊김', 'r'); setTimeout(endToMenu, 1500); } };
   try { await net.join(code); $('joinMsg').textContent = '연결됨! 곧 시작합니다.'; }
-  catch (e) { $('joinMsg').textContent = '방을 찾지 못했어요. 코드를 확인해 주세요.'; net.close(); S.net = null; }
+  catch (e) { console.warn('join failed', e && (e.type || e.message)); $('joinMsg').textContent = e && e.type === 'peer-unavailable' ? '방을 찾지 못했어요. 코드를 확인해 주세요.' : '연결이 안 돼요. 잠시 후 다시 시도하거나 와이파이/LTE를 바꿔 보세요.'; net.close(); S.net = null; }
 });
 $('joinCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joinGo').click(); });
 
@@ -497,5 +535,5 @@ $('joinCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('joi
   openMenu();
   frame();
   // debug hooks for automated tests
-  window.__hoops = { S, startMatch, input, keys, btn };
+  window.__hoops = { S, startMatch, input, keys, btn, renderer };
 })();

@@ -24,7 +24,7 @@ export class Net {
     this.isHost = false;
     return new Promise((res, rej) => {
       this.peer = new window.Peer(undefined, { debug: 0 });
-      const to = setTimeout(() => rej(new Error('timeout')), 15000);
+      const to = setTimeout(() => rej(Object.assign(new Error('timeout'), { type: 'timeout' })), 25000);
       this.peer.on('error', (e) => { clearTimeout(to); rej(e); });
       this.peer.on('open', () => {
         const c = this.peer.connect(PREFIX + code.toUpperCase(), { reliable: false, serialization: 'json' });
