@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>하루 후프스 · 1대1 농구</title>
+<meta name="description" content="실사풍 3D 반코트 1대1 농구 게임. AI 또는 친구와 온라인 대결, 20점 선승.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#07080c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<!-- loading -->
+<div id="loading" class="screen show">
+  <div class="brand"><span>HARU</span> HOOPS</div>
+  <div class="bar"><i id="loadbar"></i></div>
+  <p id="loadtxt">불러오는 중…</p>
+</div>
+
+<!-- main menu -->
+<div id="menu" class="screen">
+  <div class="menu-wrap">
+    <div class="brand big"><span>HARU</span> HOOPS</div>
+    <p class="tag">반코트 1대1 · 20점 선승</p>
+    <div class="step" id="stepMode">
+      <button class="opt" data-mode="ai"><b>AI와 1대1</b><small>바로 시작</small></button>
+      <button class="opt" data-mode="host"><b>친구와 1대1 · 방 만들기</b><small>코드를 친구에게 보내기</small></button>
+      <button class="opt" data-mode="join"><b>친구와 1대1 · 참가하기</b><small>친구의 코드 입력</small></button>
+    </div>
+    <div class="step hide" id="stepJoin">
+      <label for="joinCode">방 코드</label>
+      <input id="joinCode" maxlength="5" autocomplete="off" autocapitalize="characters" placeholder="예: K7Q2M">
+      <div class="row"><button class="btn ghost" data-back>뒤로</button><button class="btn" id="joinGo">참가</button></div>
+      <p class="msg" id="joinMsg"></p>
+    </div>
+    <div class="step hide" id="stepMap">
+      <h3>코트 선택</h3>
+      <div class="maps" id="maps"></div>
+      <div class="diff" id="diffRow">
+        <span>AI 난이도</span>
+        <button data-diff="0.3">쉬움</button><button data-diff="0.6" class="on">보통</button><button data-diff="0.9">어려움</button>
+      </div>
+      <div class="row"><button class="btn ghost" data-back>뒤로</button><button class="btn" id="startGo">경기 시작</button></div>
+    </div>
+    <div class="step hide" id="stepHost">
+      <h3>친구에게 이 코드를 보내세요</h3>
+      <div class="code" id="hostCode">-----</div>
+      <button class="btn ghost small" id="copyCode">코드 복사</button>
+      <p class="msg" id="hostMsg">친구를 기다리는 중…</p>
+      <div class="row"><button class="btn ghost" data-back>취소</button></div>
+    </div>
+    <div class="howto">
+      <div><b>PC</b> 이동 WASD · 드라이브 Shift · 슛 Space/J(누르고 떼기) · 크로스 K · 스핀 L · 수비: K/L 뺏기, Space 블록</div>
+      <div><b>모바일</b> 왼쪽 조이스틱 이동 · 오른쪽 버튼</div>
+    </div>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="hide">
+  <div class="score">
+    <div class="team me"><i class="dot"></i><span id="nameA">나</span><b id="scoreA">0</b></div>
+    <div class="mid"><small>20점 선승</small><em id="status">경기 중</em></div>
+    <div class="team op"><b id="scoreB">0</b><span id="nameB">AI</span><i class="dot"></i></div>
+  </div>
+  <div id="fps">60 FPS</div>
+  <button id="exit" class="exit">나가기</button>
+  <button id="mute" class="icon" aria-label="소리">🔊</button>
+  <div id="meter" class="meter hide"><div class="track"><i class="zone"></i><i class="good"></i><i class="fill"></i></div><span class="lbl"></span></div>
+  <div id="pops"></div>
+  <div id="clear" class="clear hide">⤺ 3점 라인 밖으로 빼세요 (클리어)</div>
+  <div id="joy" class="joy"><div class="base"><div class="knob"></div></div></div>
+  <div id="btns" class="btns">
+    <button id="bShoot" class="b shoot"><span class="l">슛</span><kbd>Space</kbd></button>
+    <button id="bCross" class="b cross"><span class="l">크로스</span><kbd>K</kbd></button>
+    <button id="bSpin" class="b spin"><span class="l">스핀</span><kbd>L</kbd></button>
+    <button id="bDrive" class="b drive"><span class="l">드라이브</span><kbd>Shift</kbd></button>
+  </div>
+</div>
+
+<div id="over" class="screen">
+  <div class="menu-wrap">
+    <div class="brand big" id="overTitle">승리!</div>
+    <p class="final" id="overScore">20 : 14</p>
+    <div class="stats" id="overStats"></div>
+    <div class="row"><button class="btn ghost" id="toMenu">메뉴로</button><button class="btn" id="again">다시 하기</button></div>
+  </div>
+</div>
+
+<div id="rotate" class="rotate"><div>📱↻<p>가로 모드로 돌려주세요</p></div></div>
+
+<script src="vendor/peerjs.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

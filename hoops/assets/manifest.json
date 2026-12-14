@@ -1,0 +1,9 @@
+{
+  "player": { "file": "assets/dev/Xbot.glb", "height": 1.96 },
+  "opponentTint": "#5a8cff",
+  "clips": {
+    "idle": { "file": "assets/dev/Xbot.glb", "name": "idle" },
+    "walk": { "file": "assets/dev/Xbot.glb", "name": "walk" },
+    "run": { "file": "assets/dev/Xbot.glb", "name": "run" }
+  }
+}
