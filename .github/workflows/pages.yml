@@ -52,8 +52,10 @@ jobs:
             favicon.ico \
             favicon.svg \
             hoops \
+            f1 \
             _site/
           rm -rf _site/hoops/tools _site/hoops/assets/meshy_output
+          rm -rf _site/f1/dev _site/f1/README.md _site/f1/package.json
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

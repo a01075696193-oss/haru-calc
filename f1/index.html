@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#07080c">
+<title>하루 GP — 포뮬러 레이싱</title>
+<meta name="claude:search" content="하루 GP는 브라우저에서 즐기는 3D 포뮬러 레이싱 게임이다. 서킷 3곳과 가상의 팀 10개 중 골라 20대 그리드에서 출발해 DRS, ERS, 피트스톱, 비 오는 날씨까지 다룬다. 어두운 배경에 빨간 포인트의 방송 중계 스타일 HUD가 있고, 키보드·게임패드·터치로 조작한다. 오픈휠 레이싱 시뮬레이터, 카레이싱 게임이라고도 부른다.">
+<meta name="description" content="브라우저에서 즐기는 3D 포뮬러 레이싱 게임. 3개의 서킷, 10개 팀, DRS·ERS·피트스톱·날씨.">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/jsm/"}}</script>
+</head>
+<body>
+<div id="stage"></div>
+
+<!-- 로딩 -->
+<div id="loading" class="screen">
+  <div class="load-inner">
+    <div class="logo"><span class="logo-a">HARU</span><span class="logo-b">GP</span></div>
+    <div class="load-bar"><i id="loadBar"></i></div>
+    <div id="loadTxt">준비 중…</div>
+  </div>
+</div>
+
+<!-- 메뉴 -->
+<div id="menu" class="screen hidden">
+  <div class="menu-shade"></div>
+  <header class="menu-head">
+    <div class="logo sm"><span class="logo-a">HARU</span><span class="logo-b">GP</span></div>
+    <div class="menu-sub">FORMULA RACING SIMULATOR · 2026 SEASON</div>
+    <div class="menu-right"><button class="chip" id="btnHelp">조작법</button><button class="chip" id="btnFs">전체화면</button></div>
+  </header>
+  <aside class="menu-panel" id="menuPanel"></aside>
+  <section class="menu-info" id="menuInfo"></section>
+  <footer class="menu-foot"><button class="go-btn" id="btnStart"><span>레이스 시작</span><i>▶</i></button></footer>
+</div>
+
+<!-- 조작법 -->
+<div id="help" class="screen hidden">
+  <div class="card">
+    <h2>조작법</h2>
+    <div class="keys">
+      <div><b>W / ↑</b>가속</div><div><b>S / ↓</b>브레이크</div><div><b>A D / ← →</b>조향</div>
+      <div><b>Space</b>DRS (감지 구간에서 1초 이내 추격 시)</div><div><b>Shift</b>ERS 부스트 (배터리 소모)</div><div><b>E / Q</b>수동 기어 업/다운</div>
+      <div><b>C</b>카메라 전환 (1–5 직접 선택)</div><div><b>B</b>뒤 보기</div><div><b>P</b>피트 요청 (다음 진입 때 입고)</div>
+      <div><b>T</b>다음 타이어 선택</div><div><b>L</b>레이싱 라인 표시</div><div><b>R</b>트랙 복귀 (리셋)</div>
+      <div><b>M</b>소리 끄기</div><div><b>H</b>HUD 숨기기</div><div><b>Esc</b>일시정지</div>
+    </div>
+    <p class="hint">게임패드: 왼쪽 스틱 조향 · RT 가속 · LT 브레이크 · X DRS · Y ERS · LB/RB 기어 · B 카메라 · A 피트 · Start 일시정지</p>
+    <p class="hint">모바일: 화면 좌측 ◀ ▶ 조향, 우측 가속/브레이크 버튼</p>
+    <button class="chip big" id="helpClose">닫기</button>
+  </div>
+</div>
+
+<!-- 게임 HUD -->
+<div id="hud" class="hidden">
+  <div id="topbar"><div id="tbLap"></div><div id="tbMid"></div><div id="tbWx"></div></div>
+  <div id="tower"></div>
+  <div id="lapbox">
+    <div class="lb-row big"><span class="lb-k">LAP</span><b id="lbCur">0:00.000</b></div>
+    <div class="lb-row"><span class="lb-k">LAST</span><b id="lbLast">--:--.---</b></div>
+    <div class="lb-row"><span class="lb-k">BEST</span><b id="lbBest">--:--.---</b></div>
+    <div class="lb-delta" id="lbDelta">±0.000</div>
+    <div class="lb-sec"><i id="sec0"></i><i id="sec1"></i><i id="sec2"></i></div>
+  </div>
+  <canvas id="minimap" width="240" height="240"></canvas>
+  <div id="tires">
+    <div class="tire-cmp" id="tcmp">M</div>
+    <div class="tire-info"><div class="tire-row"><span>타이어</span><b id="twear">0%</b></div><div class="tire-bar"><i id="twearBar"></i></div>
+      <div class="tire-row"><span>손상</span><b id="tdmg">0%</b></div><div class="tire-bar dmg"><i id="tdmgBar"></i></div></div>
+    <div id="pitReq" class="pit-req hidden"><b>PIT</b><span id="pitNext">M</span></div>
+  </div>
+  <div id="dash">
+    <div id="leds"></div>
+    <div class="dash-main">
+      <div class="dash-l"><div id="drsTag" class="tag">DRS</div><div class="ers"><span>ERS</span><div class="ers-bar"><i id="ersBar"></i></div></div></div>
+      <div class="dash-gear"><b id="gear">N</b></div>
+      <div class="dash-speed"><b id="speed">0</b><span>km/h</span></div>
+      <div class="dash-r"><div class="pedal"><i id="pThr"></i></div><div class="pedal brk"><i id="pBrk"></i></div></div>
+    </div>
+  </div>
+  <div id="msg"></div>
+  <div id="radio"></div>
+  <div id="lights"><div class="pod"><i></i><i></i></div><div class="pod"><i></i><i></i></div><div class="pod"><i></i><i></i></div><div class="pod"><i></i><i></i></div><div class="pod"><i></i><i></i></div></div>
+  <div id="prompt"></div>
+  <div id="pitlimit" class="hidden"><b>PIT</b><span>80 km/h</span></div>
+  <div id="touch" class="hidden">
+    <div class="t-left"><button data-touch="left" class="tb">◀</button><button data-touch="right" class="tb">▶</button></div>
+    <div class="t-right"><button data-touch="brake" class="tb brk">BRK</button><button data-touch="throttle" class="tb thr">GAS</button></div>
+    <div class="t-mid"><button data-touch="drs" class="tb sm">DRS</button><button data-touch="ers" class="tb sm">ERS</button><button data-act="camera" class="tb sm">CAM</button><button data-act="pit" class="tb sm">PIT</button><button data-act="pause" class="tb sm">❚❚</button></div>
+  </div>
+</div>
+
+<!-- 일시정지 -->
+<div id="pause" class="screen hidden">
+  <div class="card">
+    <h2>일시정지</h2>
+    <button class="chip big" id="pResume">계속하기</button>
+    <button class="chip big" id="pRestart">다시 시작</button>
+    <button class="chip big" id="pHelp">조작법</button>
+    <button class="chip big danger" id="pMenu">메뉴로</button>
+  </div>
+</div>
+
+<!-- 결과 -->
+<div id="results" class="screen hidden">
+  <div class="res-wrap">
+    <div class="res-head"><div class="res-title" id="resTitle">레이스 결과</div><div class="res-sub" id="resSub"></div></div>
+    <div class="res-table" id="resTable"></div>
+    <div class="res-btns"><button class="chip big" id="rAgain">다시 달리기</button><button class="chip big" id="rMenu">메뉴로</button></div>
+  </div>
+</div>
+
+<noscript><p style="color:#fff;padding:24px">이 게임은 JavaScript 와 WebGL2 가 필요합니다.</p></noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

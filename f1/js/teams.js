@@ -1,0 +1,23 @@
+// 가상의 팀/드라이버 (실존 팀·선수와 무관). pace: AI 속도 계수(높을수록 빠름)
+export const TEAMS = [
+  { id: 'haru',   name: 'HARU Racing',        short: 'HARU',    c1: '#d8141c', c2: '#ffffff', c3: '#14141a', nose: '#ffffff', sponsor: 'HARU CALC', pace: 0.985,
+    drivers: [{ name: '한서준', code: 'HAN', num: 7 }, { name: 'Lucas Brandt', code: 'BRA', num: 27 }] },
+  { id: 'aurora', name: 'Aurora Silver',      short: 'AURORA',  c1: '#c4cdd6', c2: '#00d2be', c3: '#0b1418', nose: '#00d2be', sponsor: 'NOVA CORE', pace: 1.0,
+    drivers: [{ name: 'Lars Eklund', code: 'EKL', num: 63 }, { name: 'Tomás Vidal', code: 'VID', num: 12 }] },
+  { id: 'titan',  name: 'Titan Blue',         short: 'TITAN',   c1: '#14246e', c2: '#ffcc00', c3: '#0a0f2c', nose: '#ffcc00', sponsor: 'ORBITAL', pace: 0.995,
+    drivers: [{ name: 'Max Dorn', code: 'DOR', num: 3 }, { name: 'Ravi Menon', code: 'MEN', num: 11 }] },
+  { id: 'sunrise',name: 'Sunrise Motorsport', short: 'SUNRISE', c1: '#ff8200', c2: '#1c2cff', c3: '#111', nose: '#ff8200', sponsor: 'DAWN', pace: 0.975,
+    drivers: [{ name: 'Kai Moreau', code: 'MOR', num: 4 }, { name: 'Ben Hartley', code: 'HRT', num: 81 }] },
+  { id: 'emerald',name: 'Emerald Arrow',      short: 'EMERALD', c1: '#006a5a', c2: '#b6ff3c', c3: '#031a16', nose: '#b6ff3c', sponsor: 'VERDE', pace: 0.955,
+    drivers: [{ name: 'Idris Okafor', code: 'OKA', num: 18 }, { name: '타나베 유키', code: 'TAN', num: 9 }] },
+  { id: 'sakura', name: 'Sakura Racing',      short: 'SAKURA',  c1: '#ff7ab8', c2: '#ffffff', c3: '#401030', nose: '#ffffff', sponsor: 'BLOSSOM', text: '#3a0b2a', pace: 0.94,
+    drivers: [{ name: '서민아', code: 'SEO', num: 31 }, { name: 'Hugo Bellamy', code: 'BEL', num: 10 }] },
+  { id: 'onyx',   name: 'Onyx Gridline',      short: 'ONYX',    c1: '#15151a', c2: '#d6ad4f', c3: '#d6ad4f', nose: '#d6ad4f', sponsor: 'GRIDLINE', pace: 0.93,
+    drivers: [{ name: 'Dario Ferrante', code: 'FER', num: 55 }, { name: 'Nikolai Orlov', code: 'ORL', num: 23 }] },
+  { id: 'cobalt', name: 'Cobalt Wolves',      short: 'COBALT',  c1: '#1d6bff', c2: '#ffffff', c3: '#06123a', nose: '#ffffff', sponsor: 'WOLF', pace: 0.92,
+    drivers: [{ name: 'Theo Brandt', code: 'THB', num: 2 }, { name: 'Sofia Marchetti', code: 'MAR', num: 96 }] },
+  { id: 'lime',   name: 'Lime Storm',         short: 'LIME',    c1: '#a6ff00', c2: '#111111', c3: '#111111', nose: '#111111', sponsor: 'VOLT', text: '#111', pace: 0.905,
+    drivers: [{ name: '김재현', code: 'KIM', num: 20 }, { name: 'Anton Weiss', code: 'WEI', num: 16 }] },
+  { id: 'violet', name: 'Violet Comet',       short: 'VIOLET',  c1: '#6b2bc2', c2: '#ff7a1a', c3: '#1a0b33', nose: '#ff7a1a', sponsor: 'COMET', pace: 0.89,
+    drivers: [{ name: 'Priya Nair', code: 'NAI', num: 5 }, { name: 'Callum Reid', code: 'REI', num: 34 }] },
+];
