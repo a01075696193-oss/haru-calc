@@ -3,8 +3,8 @@ import { TEAMS } from './teams.js';
 import { TRACK_DEFS } from './trackdefs.js';
 import { fmtTime } from './util.js';
 
-const KEY = 'haruGP.settings.v1', BEST = 'haruGP.best.v1';
-export const DEFAULTS = { mode: 'gp', track: 0, team: 0, driver: 0, laps: 5, diff: 'pro', weather: 'dry', tire: 'M', startPos: 10, tc: 0.82, abs: true, auto: true, line: false, steer: true, gfx: 'auto', vol: 80 };
+const KEY = 'haruGP.settings.v1', BEST = 'haruGP.best.v1', SCORE = 'haruGP.score.v1';
+export const DEFAULTS = { mode: 'gp', track: 0, team: 0, driver: 0, laps: 5, diff: 'pro', weather: 'dry', tire: 'M', startPos: 10, ctl: 'pro', tsens: 1, tc: 0.82, abs: true, auto: true, line: false, steer: true, gfx: 'auto', vol: 80 };
 
 export const loadBest = () => { try { return JSON.parse(localStorage.getItem(BEST) || '{}'); } catch (e) { return {}; } };
 export const saveBest = (b) => { try { localStorage.setItem(BEST, JSON.stringify(b)); } catch (e) { /* 무시 */ } };
@@ -12,7 +12,8 @@ export const saveBest = (b) => { try { localStorage.setItem(BEST, JSON.stringify
 export class Menu {
   constructor(tracks, onChange, onStart) {
     this.tracks = tracks; this.onChange = onChange; this.onStart = onStart;
-    this.s = { ...DEFAULTS }; try { Object.assign(this.s, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* 무시 */ }
+    this.coarse = matchMedia('(pointer:coarse)').matches; this.scores = {}; try { this.scores = JSON.parse(localStorage.getItem(SCORE) || '{}'); } catch (e) { /* 무시 */ }
+    this.s = { ...DEFAULTS, ctl: this.coarse ? 'easy' : 'pro', laps: this.coarse ? 3 : DEFAULTS.laps }; try { Object.assign(this.s, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* 무시 */ }
     if (this.s.track >= tracks.length) this.s.track = 0; if (this.s.team >= TEAMS.length) this.s.team = 0;
     this.panel = document.getElementById('menuPanel'); this.info = document.getElementById('menuInfo'); this.best = loadBest();
     this.build(); document.getElementById('btnStart').onclick = () => { this.save(); this.onStart(this.s); };
@@ -45,21 +46,27 @@ export class Menu {
     const next = document.createElement('button'); next.className = 'arrow'; next.textContent = '▶'; next.onclick = () => { this.s.driver = 0; this.set('team', (this.s.team + 1) % TEAMS.length); };
     this.teamName = document.createElement('div'); this.teamName.className = 'teamname'; row.append(prev, this.teamName, next);
     this.drv = document.createElement('div'); this.drv.className = 'drvrow'; this.sec('팀 · 드라이버', row, this.drv);
-    // 레이스 설정
+    // 조작 방식 (모바일 기본: 쉬움)
+    this.ctlHint = document.createElement('div'); this.ctlHint.className = 'ctl-hint';
+    this.sec('조작 방식', this.seg('ctl', [['easy', '쉬움'], ['normal', '보통'], ['pro', '프로']]), this.ctlHint);
     this.lapsSec = this.sec('랩 수', this.seg('laps', [[3, '3'], [5, '5'], [10, '10'], [20, '20']]));
-    this.sec('난이도', this.seg('diff', [['rookie', '루키'], ['pro', '프로'], ['legend', '레전드']]));
-    this.sec('날씨', this.seg('weather', [['dry', '☀ 맑음'], ['rain', '🌧 비'], ['mixed', '⛅ 변덕']]));
+    // 상세 설정 (모바일에서는 접어둠)
+    let adv = null; if (this.coarse) { adv = document.createElement('button'); adv.id = 'advBtn'; adv.textContent = '상세 설정 ▾'; P.appendChild(adv); }
+    const first = P.children.length, add = [];
+    add.push(this.sec('난이도', this.seg('diff', [['rookie', '루키'], ['pro', '프로'], ['legend', '레전드']])));
+    add.push(this.sec('날씨', this.seg('weather', [['dry', '☀ 맑음'], ['rain', '🌧 비'], ['mixed', '⛅ 변덕']])));
     const sl = document.createElement('div'); sl.className = 'slider'; sl.innerHTML = '<input type="range" min="1" max="20" step="1"><b></b>'; const inp = sl.querySelector('input');
     inp.oninput = () => { this.s.startPos = +inp.value; sl.querySelector('b').textContent = 'P' + inp.value; this.save(); }; this.posSlider = sl; this.posInp = inp;
-    const row2 = document.createElement('div'); row2.className = 'row2';
     const a = document.createElement('div'); a.appendChild(this.seg('tire', [['S', 'S 소프트'], ['M', 'M 미디엄'], ['H', 'H 하드']], 'tires')); const b2 = document.createElement('div'); b2.appendChild(sl);
-    this.tireSec = this.sec('출발 타이어 (맑음)', a); this.posSec = this.sec('그리드 위치', b2);
+    this.tireSec = this.sec('출발 타이어 (맑음)', a); this.posSec = this.sec('그리드 위치', b2); add.push(this.tireSec, this.posSec);
     const tg = document.createElement('div'); tg.className = 'toggles';
     tg.append(this.toggle('auto', '자동 기어'), this.toggle('abs', 'ABS'), this.toggle('steer', '조향 보조'), this.toggle('line', '레이싱 라인'));
-    this.sec('주행 보조', this.seg('tc', [[0, 'TC 끔'], [0.55, 'TC 약'], [0.82, 'TC 강']]), tg);
-    this.sec('그래픽 · 소리', this.seg('gfx', [['auto', '자동'], ['low', '낮음'], ['mid', '중간'], ['high', '높음']]));
+    add.push(this.sec('주행 보조', this.seg('tc', [[0, 'TC 끔'], [0.55, 'TC 약'], [0.82, 'TC 강']]), tg));
+    if (this.coarse) add.push(this.sec('터치 조향 감도', this.seg('tsens', [[0.8, '낮음'], [1, '보통'], [1.25, '높음']])));
+    add.push(this.sec('그래픽 · 소리', this.seg('gfx', [['auto', '자동'], ['low', '낮음'], ['mid', '중간'], ['high', '높음']])));
     const vs = document.createElement('div'); vs.className = 'slider'; vs.style.marginTop = '8px'; vs.innerHTML = '<span style="font-size:13px;color:#9aa3b5">볼륨</span><input type="range" min="0" max="100" step="5"><b></b>'; const vi = vs.querySelector('input');
     vi.oninput = () => { this.s.vol = +vi.value; vs.querySelector('b').textContent = vi.value; this.save(); this.onChange(this.s, 'vol'); }; this.vi = vi; this.vs = vs; P.lastChild.appendChild(vs);
+    if (adv) { add.forEach(e => e.classList.add('adv', 'closed')); adv.onclick = () => { const open = add[0].classList.contains('closed'); add.forEach(e => e.classList.toggle('closed', !open)); adv.textContent = open ? '상세 설정 ▴' : '상세 설정 ▾'; if (open) setTimeout(() => adv.scrollIntoView({ block: 'start', behavior: 'smooth' }), 30); }; }
     this.refresh();
   }
 
@@ -79,6 +86,7 @@ export class Menu {
     this.panel.querySelectorAll('.seg').forEach(seg => { const k = seg.dataset.key; seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', String(s[k]) === b.dataset.v)); });
     this.panel.querySelectorAll('.tg').forEach(t => t.classList.toggle('on', !!s[t.dataset.key]));
     this.tcards.forEach((c, i) => { c.classList.toggle('on', s.track === i); const bt = this.best[i + (s.mode === 'ta' ? 't' : 'g')]; c.querySelector('em').textContent = bt ? '★ ' + fmtTime(bt) : ''; });
+    this.ctlHint.textContent = { easy: '가속·브레이크·DRS·피트가 자동 — 조향과 부스트에만 집중!', normal: '가속은 자동, 브레이크는 직접 (BRAKE 버튼)', pro: '가속·브레이크·DRS·피트 전부 직접 조작' }[s.ctl] || '';
     const tm = TEAMS[s.team]; this.panel.style.setProperty('--tc', tm.c1); this.info.style.setProperty('--tc', tm.c1); this.teamName.style.setProperty('--tc', tm.c1);
     this.teamName.innerHTML = `<b>${tm.name}</b><span>${tm.sponsor} · 전력 ${'★'.repeat(Math.max(1, Math.round((tm.pace - 0.93) / 0.012)))}</span>`;
     this.drv.innerHTML = ''; this.drv.style.setProperty('--tc', tm.c1);
@@ -89,6 +97,10 @@ export class Menu {
     const drv = tm.drivers[s.driver], sc = (tm.pace - 0.94) / 0.06;
     const bar = (n, v) => `<div class="stat">${n}<div class="bar"><i style="width:${Math.round(clamp01(v) * 100)}%"></i></div></div>`;
     this.info.innerHTML = `<div class="mi-team">${tm.name.toUpperCase()}</div><div class="mi-name">${drv.name}</div><div class="mi-num">${drv.num}</div>${bar('파워', 0.5 + sc * 0.5)}${bar('다운포스', 0.45 + sc * 0.5)}${bar('그립', 0.55 + sc * 0.4)}`;
+  }
+  recordScore(score) {
+    const k = this.bestKey(), prev = this.scores[k] || 0, isNew = score > prev; if (isNew) { this.scores[k] = score; try { localStorage.setItem(SCORE, JSON.stringify(this.scores)); } catch (e) { /* 무시 */ } }
+    return { best: Math.max(prev, score), isNew, prev };
   }
   bestKey() { return this.s.track + (this.s.mode === 'ta' ? 't' : 'g'); }
   recordBest(time) { const k = this.bestKey(); if (!this.best[k] || time < this.best[k]) { this.best[k] = time; saveBest(this.best); this.refresh(); return true; } return false; }

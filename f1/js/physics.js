@@ -41,7 +41,7 @@ export class Vehicle {
     this.x = p.x; this.z = p.z; this.yaw = p.hd; this.y = p.y; this.u = speed; this.v = 0; this.r = 0;
     this.steer = 0; this.delta = 0; this.gear = 1; this.rpm = P.rpmIdle; this.shiftT = 0; this.throttle = 0; this.brakeA = 0;
     this.ax = 0; this.ay = 0; this.drsT = 0; this.drsOn = false; this.ersOn = false; this.wheelF = 0; this.wheelR = 0; this.pitch = 0; this.roll = 0;
-    this.hold = false; this.reverseT = 0; this.reversing = false;
+    this.hold = false; this.reverseT = 0; this.reversing = false; this.boostT = 0;
     this.skidF = 0; this.skidR = 0; this.spin = false; this.lock = false; this.surf = [0, 0, 0, 0]; this.kerb = 0; this.kerbShake = 0; this.impact = 0; this.offTrack = false;
     this.dist = 0; this.sIdx = undefined; this.wallHit = 0; this.brakeHeat = 0; this.tirePeak = 0; this.slipFront = 0; this.slipRear = 0;
     this.spark = 0; this.timeOffTrack = 0;
@@ -68,7 +68,8 @@ export class Vehicle {
     const drsTarget = this.drsOn && brk < 0.1 && thr > 0.5 ? 1 : 0; if (!drsTarget) this.drsOn = false;
     this.drsT = lerp(this.drsT, drsTarget, 1 - Math.exp(-7 * dt));
     // 공력
-    const slip = env.slip || 0, dmg = this.damage;
+    if (this.boostT > 0) this.boostT = Math.max(0, this.boostT - dt);
+    const slip = (env.slip || 0) + (this.boostT > 0 ? 0.6 * Math.min(1, this.boostT / 0.5) : 0), dmg = this.damage;
     const ersK = this.ersOn && this.battery > 0.01 && thr > 0.6;
     const cd = P.CdA * (1 - P.drsCd * this.drsT) * (1 - 0.2 * slip), cl = P.CLA * (1 - 0.1 * slip);
     const qv = 0.5 * P.rho * u * u;
@@ -100,6 +101,7 @@ export class Vehicle {
     if (!this.reversing && thr > 0 && this.shiftT <= 0 && this.gear >= 1) {
       const pw = powerCurve(Math.max(this.rpm, P.rpmIdle)) * P.power + (ersK ? P.ersPower : 0);
       Fdrive = thr * pw * 0.97 / Math.max(au, 7) * (this.rpm >= P.rpmMax - 50 ? 0.0 : 1);
+      if (this.boostT > 0) Fdrive += P.m * 6.2 * Math.min(1, this.boostT / 0.5) * (this.rpm >= P.rpmMax - 50 ? 0.0 : 1);
     }
     let Fbrake = brk * P.brakeMax;
     if (this.reversing) { Fdrive = -Math.min(9000, inp.brake * 9000); Fbrake = 0; }

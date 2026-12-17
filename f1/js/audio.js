@@ -126,4 +126,12 @@ export class Sound {
     const o = ctx.createOscillator(), og = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.3); og.gain.setValueAtTime(0.5 * k + 0.1, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.35); o.connect(og); og.connect(this.master); o.start(t); o.stop(t + 0.4);
   }
   clunk() { this.impact(6); }
+  boost() {
+    if (!this.ok) return; const ctx = this.ctx, t = ctx.currentTime, src = ctx.createBufferSource(); src.buffer = this.noiseBuf;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.1; bp.frequency.setValueAtTime(450, t); bp.frequency.exponentialRampToValueAtTime(5200, t + 0.7);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.38, t + 0.14); g.gain.exponentialRampToValueAtTime(0.001, t + 0.95);
+    src.connect(bp); bp.connect(g); g.connect(this.master); src.start(t, Math.random()); src.stop(t + 1.05);
+    this.beep(660, 0.12, 0.08, 'triangle'); setTimeout(() => this.beep(990, 0.18, 0.08, 'triangle'), 90);
+  }
+  pickup() { this.beep(1320, 0.06, 0.06, 'sine'); setTimeout(() => this.beep(1760, 0.1, 0.06, 'sine'), 60); }
 }

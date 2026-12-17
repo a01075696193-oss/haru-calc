@@ -178,6 +178,11 @@ export class Race {
     let vT = a.prof[idx];
     vT *= 1 - (1 - vMult) * (1 - smooth(55, 90, vT));
     vT *= a.lapVar * (a.mistake > 0 ? 0.9 : 1);
+    // 고무줄 밸런스: 플레이어가 너무 멀리 뒤처지면 앞 AI가 살짝 늦추고, 한참 앞서면 뒤 AI가 추격 (난이도별 강도)
+    if (this.mode === 'gp' && this.t > 10 && !this.player.finished) {
+      const gp = c.dist - this.player.dist, rb = this.o.diff === 'rookie' ? 1.5 : this.o.diff === 'legend' ? 0.4 : 1;
+      if (gp > 250) vT *= 1 - 0.06 * rb * clamp((gp - 250) / 600, 0, 1); else if (gp < -150) vT *= 1 + 0.05 * rb * clamp((-gp - 150) / 500, 0, 1);
+    }
     if (this.phase === 'finish' && c.finished) vT = Math.min(vT, 48);
     if (this.o.diff === 'rookie' && this.R() < 0.0006) a.mistake = 1.8; a.mistake = Math.max(0, a.mistake - dt);
     // 출발 지연

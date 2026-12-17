@@ -47,7 +47,7 @@
       <div><b>M</b>소리 끄기</div><div><b>H</b>HUD 숨기기</div><div><b>Esc</b>일시정지</div>
     </div>
     <p class="hint">게임패드: 왼쪽 스틱 조향 · RT 가속 · LT 브레이크 · X DRS · Y ERS · LB/RB 기어 · B 카메라 · A 피트 · Start 일시정지</p>
-    <p class="hint">모바일: 화면 좌측 ◀ ▶ 조향, 우측 가속/브레이크 버튼</p>
+    <p class="hint">모바일: 화면 왼쪽을 좌우로 드래그해 조향 · 오른쪽 아래 BRAKE · 노란 버튼 BOOST(ERS) · 가속과 DRS·피트는 자동(쉬움/보통)</p>
     <button class="chip big" id="helpClose">닫기</button>
   </div>
 </div>
@@ -84,11 +84,10 @@
   <div id="lights"><div class="pod"><i></i><i></i></div><div class="pod"><i></i><i></i></div><div class="pod"><i></i><i></i></div><div class="pod"><i></i><i></i></div><div class="pod"><i></i><i></i></div></div>
   <div id="prompt"></div>
   <div id="pitlimit" class="hidden"><b>PIT</b><span>80 km/h</span></div>
-  <div id="touch" class="hidden">
-    <div class="t-left"><button data-touch="left" class="tb">◀</button><button data-touch="right" class="tb">▶</button></div>
-    <div class="t-right"><button data-touch="brake" class="tb brk">BRK</button><button data-touch="throttle" class="tb thr">GAS</button></div>
-    <div class="t-mid"><button data-touch="drs" class="tb sm">DRS</button><button data-touch="ers" class="tb sm">ERS</button><button data-act="camera" class="tb sm">CAM</button><button data-act="pit" class="tb sm">PIT</button><button data-act="pause" class="tb sm">❚❚</button></div>
-  </div>
+  <div id="posbox"><div><span id="pbPos">P1</span><span id="pbOf">/20</span></div><div class="pb-r" id="pbAhead"></div><div class="pb-r" id="pbBehind"></div></div>
+  <div id="scorebox"><small>SCORE</small><span id="sbScore">0</span><span id="sbCombo"></span></div>
+  <div id="pops"></div>
+  <div id="touch" class="hidden"></div>
 </div>
 
 <!-- 일시정지 -->
@@ -106,6 +105,7 @@
 <div id="results" class="screen hidden">
   <div class="res-wrap">
     <div class="res-head"><div class="res-title" id="resTitle">레이스 결과</div><div class="res-sub" id="resSub"></div></div>
+    <div class="res-score" id="resScore"></div>
     <div class="res-table" id="resTable"></div>
     <div class="res-btns"><button class="chip big" id="rAgain">다시 달리기</button><button class="chip big" id="rMenu">메뉴로</button></div>
   </div>

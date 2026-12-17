@@ -12,8 +12,8 @@ const ACTION_KEYS = {
 
 export class Input {
   constructor() {
-    this.keys = new Set(); this.handlers = {}; this.touch = { left: 0, right: 0, throttle: 0, brake: 0, drs: 0, ers: 0 };
-    this.steerRaw = 0; this.thr = 0; this.brk = 0; this.padPrev = []; this.hasPad = false; this.usingTouch = false; this.enabled = true; this.lastDevice = 'key';
+    this.keys = new Set(); this.handlers = {}; this.tc = null;
+    this.steerRaw = 0; this.thr = 0; this.brk = 0; this.padPrev = []; this.hasPad = false; this.enabled = true; this.lastDevice = 'key';
     this.state = { steer: 0, throttle: 0, brake: 0, drs: false, ers: false, up: false, down: false, reset: false, analog: false };
     this.pendingUp = false; this.pendingDown = false; this.look = 0;
     addEventListener('keydown', (e) => this._kd(e)); addEventListener('keyup', (e) => this._ku(e));
@@ -36,19 +36,6 @@ export class Input {
   _ku(e) { this.keys.delete(e.code); }
   down(group) { for (const k of KEYMAP[group]) if (this.keys.has(k)) return true; return false; }
 
-  // 터치 버튼 연결: el 에 data-touch="left|right|throttle|brake|drs|ers"
-  bindTouch(root) {
-    const set = (el, v) => { const k = el.dataset.touch; if (!k) return; this.touch[k] = v; el.classList.toggle('on', !!v); this.usingTouch = true; this.lastDevice = 'touch'; };
-    const act = (el) => { const a = el.dataset.act; if (a) this.emit(a); };
-    root.querySelectorAll('[data-touch],[data-act]').forEach(el => {
-      const pids = new Set();
-      el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture?.(e.pointerId); pids.add(e.pointerId); set(el, 1); act(el); if (el.dataset.touch === 'up') this.pendingUp = true; });
-      const end = (e) => { pids.delete(e.pointerId); if (!pids.size) set(el, 0); };
-      el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); el.addEventListener('lostpointercapture', end);
-      el.addEventListener('contextmenu', (e) => e.preventDefault());
-    });
-  }
-
   _pad() {
     const pads = navigator.getGamepads ? navigator.getGamepads() : []; let p = null;
     for (const g of pads) if (g && g.connected && g.mapping === 'standard') { p = g; break; }
@@ -62,11 +49,11 @@ export class Input {
     if (!this.enabled) { s.throttle = 0; s.brake = 0; s.steer = lerp(s.steer, 0, 0.2); s.drs = false; s.ers = false; s.up = s.down = s.reset = false; return s; }
     let steerT = 0, thrT = 0, brkT = 0, analog = false, drs = false, ers = false, reset = false;
     // 키보드
-    const l = this.down('left') || this.touch.left, r = this.down('right') || this.touch.right;
+    const l = this.down('left'), r = this.down('right');
     if (l && !r) steerT = 1; else if (r && !l) steerT = -1;
-    if (this.down('throttle') || this.touch.throttle) thrT = 1;
-    if (this.down('brake') || this.touch.brake) brkT = 1;
-    drs = this.down('drs') || !!this.touch.drs; ers = this.down('ers') || !!this.touch.ers;
+    if (this.down('throttle')) thrT = 1;
+    if (this.down('brake')) brkT = 1;
+    drs = this.down('drs'); ers = this.down('ers');
     // 키보드 조향은 속도·시간에 따라 부드럽게
     const dig = steerT !== 0;
     const sp = clamp(speed / 80, 0, 1);
@@ -76,6 +63,13 @@ export class Input {
     const tgt = steerT * lerp(1, 0.78, sp);
     this.steerRaw += clamp(tgt - this.steerRaw, -rate * dt, rate * dt);
     let steer = this.steerRaw;
+    // 터치: 드래그 조향(아날로그지만 조향 보조는 풀로 적용), 브레이크/가속/부스트 버튼
+    const tc = this.tc;
+    if (tc && tc.on) {
+      tc.update(dt);
+      if (tc.active || Math.abs(tc.steer) > 0.004) { steer = tc.steer; this.steerRaw = steer; this.lastDevice = 'touch'; }
+      if (tc.brake) { brkT = 1; this.lastDevice = 'touch'; } if (tc.gas) thrT = 1; if (tc.boost) ers = true;
+    }
     // 게임패드
     const p = this._pad();
     if (p) {

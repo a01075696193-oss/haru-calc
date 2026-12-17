@@ -22,10 +22,11 @@ import { FX, SpeedShader } from './fx.js';
 import { HUD } from './hud.js';
 import { Menu } from './menu.js';
 import { Showroom } from './showroom.js';
+import { TouchControls } from './touch.js';
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
-const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
+const isTouch = matchMedia('(pointer:coarse)').matches || !!Q.get('touch');
 const isMobile = isTouch && Math.min(innerWidth, innerHeight) < 900;
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -36,7 +37,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 $('stage').appendChild(renderer.domElement);
 
 const QUALITY = {
-  low: { pr: 1, maxPr: 1, terrainStep: 16, treeMul: 0.45, shadows: true, shadowExtent: 70, shadowRes: 1024, msaa: 0, bloom: 0.7, cars: 12, livery: 512, particles: 0.5 },
+  low: { pr: 1.1, maxPr: 1.5, terrainStep: 16, treeMul: 0.45, shadows: true, shadowExtent: 70, shadowRes: 1024, msaa: 0, bloom: 0.7, cars: 12, livery: 512, particles: 0.5 },
   mid: { pr: 1.25, maxPr: 1.5, terrainStep: 12, treeMul: 0.8, shadows: true, shadowExtent: 90, shadowRes: 2048, msaa: 2, bloom: 1, cars: 20, livery: 512, particles: 0.8 },
   high: { pr: 1.5, maxPr: 2, terrainStep: 10, treeMul: 1, shadows: true, shadowExtent: 100, shadowRes: 4096, msaa: 4, bloom: 1, cars: 20, livery: 1024, particles: 1 },
 };
@@ -69,9 +70,14 @@ let state = 'boot';       // boot | menu | loading | intro | racing | paused | r
 let scene = null, camera = null, world = null, env = null, fx = null, rig = null, race = null, track = null, def = null, vis = [], hud = new HUD(), sound = new Sound(), input = new Input();
 let settings = null, menu = null, showroom = null, tracks = [];
 let introT = 0, gridT = 0, finishT = -1, resultsShown = false, camIdx = 0, wetLast = -1, lineOn = false, hudHidden = false;
-let pendingReset = false, botOn = !!Q.get('bot'), prevGear = 1, prevThr = 0, lastEventSound = 0, lastMsgT = {}, posPrev = 0, tTotal = 0;
+let pendingReset = false, botOn = !!Q.get('bot') && Q.get('bot') !== 'steer', botSteer = Q.get('bot') === 'steer', prevGear = 1, prevThr = 0, lastEventSound = 0, lastMsgT = {}, posPrev = 0, tTotal = 0;
 const sceneStats = { frames: 0, ema: 16 };
 let delta = null, trace = [], bestTrace = null, lastBin = -1;
+let touchUI = isTouch, tc = null;
+const sc = { score: 0, combo: 1, clean: 0, slide: 0, offT: 0, over: 0 };           // 점수/콤보
+const st = { go: -1, tap: -1, done: true };                                         // 출발 반응 게임
+const ctlMode = () => Q.get('ctl') || settings?.ctl || 'pro';
+const vib = (p) => { if (!touchUI) return; try { navigator.vibrate?.(p); } catch (e) { /* 샌드박스에서는 거부될 수 있음 */ } };
 
 const setProgress = (p, txt) => { $('loadBar').style.width = (p * 100).toFixed(0) + '%'; if (txt) $('loadTxt').textContent = txt; };
 
@@ -119,7 +125,11 @@ function bindUI() {
   $('btnFs').onclick = () => toggleFs(); $('pHelp').onclick = () => $('help').classList.remove('hidden');
   $('pResume').onclick = () => setPause(false); $('pRestart').onclick = () => { setPause(false); startRace(settings); }; $('pMenu').onclick = () => toMenu();
   $('rAgain').onclick = () => startRace(settings); $('rMenu').onclick = () => toMenu();
-  input.bindTouch($('touch'));
+  tc = new TouchControls($('touch'), input); input.tc = tc; tc.sens = settings.tsens || 1; document.body.classList.toggle('touch', touchUI);
+  addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') setTouchUI(true); }, { passive: true, capture: true });
+  addEventListener('keydown', (e) => { if (touchUI && !isTouch && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) setTouchUI(false); });
+  input.on('tap', () => { if (race && race.phase === 'race' && !st.done && st.tap < 0 && race.goT < 1.2) st.tap = race.goT; });
+  input.on('any', (code) => { if (['Space', 'ShiftLeft', 'ShiftRight', 'KeyW', 'ArrowUp'].includes(code) && race && race.phase === 'race' && !st.done && st.tap < 0 && race.goT < 1.2) st.tap = race.goT; });
   input.on('pause', () => { if (state === 'racing' || state === 'intro') setPause(true); else if (state === 'paused') setPause(false); });
   input.on('camera', () => { if (state === 'racing') setCam(camIdx + 1); });
   for (let i = 1; i <= 5; i++) input.on('cam' + i, () => { if (state === 'racing') setCam(i - 1); });
@@ -142,6 +152,9 @@ function bindUI() {
   el.addEventListener('wheel', (e) => { if (state === 'menu') showroom.zoom = clamp(showroom.zoom + e.deltaY * 0.0008, 0.6, 1.4); }, { passive: true });
   // 터치 기기에서는 터치 컨트롤 표시
 }
+function setTouchUI(on) {
+  if (on === touchUI) return; touchUI = on; document.body.classList.toggle('touch', on); hud.setMobile(on); tc?.setVisible(on && !!race && state !== 'menu' && state !== 'loading');
+}
 function toggleFs() { try { const d = document.documentElement; const r = !document.fullscreenElement ? (d.requestFullscreen || d.webkitRequestFullscreen)?.call(d) : document.exitFullscreen?.(); r?.catch?.(() => {}); } catch (e) { /* 샌드박스에서는 거부될 수 있음 */ } }
 
 const toast = (t, k, sub, ms, big) => hud.toast(t, k, sub, ms, big);
@@ -159,6 +172,7 @@ function disposeRace() {
 
 async function startRace(s) {
   settings = s; menu.save(); sound.start(); sound.setVolume(s.vol / 100); input.enabled = true;
+  if (touchUI && !Q.get('auto') && !document.fullscreenElement) { toggleFs(); try { screen.orientation?.lock?.('landscape')?.catch?.(() => {}); } catch (e) { /* 무시 */ } }
   $('menu').classList.add('hidden'); $('results').classList.add('hidden'); $('pause').classList.add('hidden'); $('hud').classList.add('hidden');
   const ld = $('loading'); ld.classList.remove('hidden', 'fade'); setProgress(0.02, '레이스 준비 중…'); state = 'loading'; await nextFrame(); await nextFrame();
   disposeRace();
@@ -186,26 +200,28 @@ async function startRace(s) {
   const ex = def.env.exposure * 1.6; renderer.toneMappingExposure = ex;
   const nightB = def.env.night; bloomPass.strength = (nightB ? 0.5 : 0.2) * q.bloom; bloomPass.radius = nightB ? 0.8 : 0.55; bloomPass.threshold = nightB ? 0.85 : 1.15;
   speedPass.uniforms.uVig.value = 0.3; resize();
-  hud.init(track, race, isTouch); hud.show(true); if (hudHidden) hud.el.hud.classList.add('off'); race.events.length = 0;
+  hud.init(track, race, touchUI); hud.addPads(fx.pads.pads); tc.sens = s.tsens || 1; tc.setMode(ctlMode()); tc.setVisible(touchUI); hud.show(true); if (hudHidden) hud.el.hud.classList.add('off'); race.events.length = 0;
+  Object.assign(sc, { score: 0, combo: 1, clean: 0, slide: 0, offT: 0, over: 0 }); st.go = -1; st.tap = -1; st.done = ctlMode() === 'pro'; hud.score(0, 1, false);
   resultsShown = false; finishT = -1; trace = []; bestTrace = null; delta = null; lastBin = -1; lastMsgT = {}; posPrev = race.player.pos; gridT = 0; introT = 0; prevGear = 1; fx.skids.clear();
   world.setLights(0); env.follow({ x: race.player.x, y: race.player.y, z: race.player.z });
   setProgress(1, '출발!'); await sleep(150); ld.classList.add('fade'); setTimeout(() => ld.classList.add('hidden'), 500);
   sound.setCam(camIdx);
-  if (Q.get('skipintro')) { state = 'racing'; beginGrid(); } else { state = 'intro'; introT = 0; hud.show(false); }
+  if (Q.get('skipintro')) { state = 'racing'; beginGrid(); } else { state = 'intro'; introT = 0; hud.show(false); tc.setVisible(false); }
+  if (touchUI && innerHeight > innerWidth * 1.05) setTimeout(() => toast('가로 화면이 더 편해요 📱↻', 'b', '', 3600), 1800);
   window.__f1 = { get race() { return race; }, get state() { return state; }, rig, camera, scene, renderer, input, hud, sound, fx, world, vis, get settings() { return settings; }, setCam, endIntro };
   window.DONE = true;
 }
 
 function endIntro() {
-  if (state !== 'intro') return; state = 'racing'; hud.show(true); beginGrid();
+  if (state !== 'intro') return; state = 'racing'; hud.show(true); tc?.setVisible(touchUI); beginGrid();
 }
 function beginGrid() {
-  gridT = 0; hud.prompt(race.mode === 'ta' ? '<b>W</b> 를 눌러 시동 — 곧 신호등이 켜집니다' : '출발 준비 — <b>W</b> 를 누른 채 신호등이 꺼지길 기다리세요');
+  gridT = 0; hud.prompt(startPrompt(true));
   rig.setMode(camIdx); rig.initialized = false; rig.blend = 0;
   if (Q.get('skipintro')) { const c = race.player; for (let i = 0; i < 4; i++) rig.update(1 / 60, camState(c, race.veh), {}); }
 }
 function toMenu() {
-  setPause(false); disposeRace(); hud.show(false); $('results').classList.add('hidden'); enterMenu();
+  tc?.setVisible(false); setPause(false); disposeRace(); hud.show(false); $('results').classList.add('hidden'); enterMenu();
 }
 let prePause = 'racing';
 function setPause(on) {
@@ -265,6 +281,7 @@ function updateFX(dt) {
     if (!onRoad && sp > 8 && Math.random() < dt * 50 * quality.particles) fx.dust(_w.x, ky, _w.z, vx, vz, v.surf[k] === 3 ? 1 : 0);
   }
   if (v.spark && sp > 60 && Math.random() < dt * 40) { v.pt(0, -0.3, _w); fx.spark(_w.x, (v.ty ?? v.y) + 0.05, _w.z, vx, vz); }
+  if (v.boostT > 0 && sp > 8) for (const lx of [0.3, -0.3]) if (Math.random() < dt * 70 * quality.particles) { v.pt(lx, -2.3, _w); fx.boostFlame(_w.x, v.ty ?? v.y, _w.z, vx, vz); }
   // 출발 스모크
   if (race.phase === 'race' && race.goT < 3 && v.throttle > 0.7 && sp < 25 && sp > 0.2) { for (const r of rear) { v.pt(r[0], r[1], _w); if (Math.random() < dt * 40) fx.launchSmoke(_w.x, v.ty ?? v.y, _w.z, vx, vz); } }
   // 비 물보라: 주변 차량 뒤
@@ -297,11 +314,13 @@ function handleEvents() {
     switch (e.type) {
       case 'light': hud.lights(e.n); world.setLights(e.n); sound.lightBeep(e.n); break;
       case 'lights': hud.prompt(''); hud.lights(0); break;
-      case 'go': hud.lights(-1); world.setLights(0); sound.go(); toast('GO GO GO!', 'g', '', 1500, true); hud.prompt(''); break;
-      case 'drs': toast('DRS 사용 가능', 'g', '스페이스', 1800); sound.drsOpen(); break;
-      case 'sector': { const k = ['S1', 'S2', 'S3'][e.k]; toast(`${k}  ${fmtTime(e.time)}`, e.flag === 2 ? 'p' : e.flag === 1 ? 'g' : 'y', '', 1700); break; }
+      case 'go': hud.lights(-1); world.setLights(0); sound.go(); toast('GO GO GO!', 'g', '', 1500, true); hud.prompt(''); st.go = tTotal; st.tap = -1;
+        if (ctlMode() !== 'pro') { if (tc?.boost) { st.done = true; hud.pop('점프 스타트!', 'r', true); } else { st.done = false; tc?.flash(true); if (touchUI) hud.pop('TAP BOOST!', 'y', true); } } break;
+      case 'drs': toast('DRS 사용 가능', 'g', ctlMode() === 'pro' ? (touchUI ? '' : '스페이스') : '자동 작동', 1800); sound.drsOpen(); break;
+      case 'sector': { const k = ['S1', 'S2', 'S3'][e.k]; toast(`${k}  ${fmtTime(e.time)}`, e.flag === 2 ? 'p' : e.flag === 1 ? 'g' : 'y', '', 1700); if (e.flag === 2) addScore(300, k + ' 퍼플', 'p'); else if (e.flag === 1) addScore(150, k + ' 그린', 'g'); break; }
       case 'lap': {
-        const best = e.pb; toast(`랩 ${e.n}  ${fmtTime(e.time)}`, e.fastest ? 'p' : best ? 'g' : 'y', e.fastest ? '최고 랩!' : best ? '개인 최고' : '', 3200, true); sound.lap(best);
+        const best = e.pb; if (e.fastest) addScore(600, '최고 랩', 'p', true); else if (best) addScore(400, '개인 최고', 'g'); sound.pickup();
+        toast(`랩 ${e.n}  ${fmtTime(e.time)}`, e.fastest ? 'p' : best ? 'g' : 'y', e.fastest ? '최고 랩!' : best ? '개인 최고' : '', 3200, true); sound.lap(best);
         if (best) { bestTrace = trace.slice(); const nr = menu.recordBest(e.time); if (nr && race.mode === 'ta') toast('신기록!', 'p', '', 2500); }
         trace = []; lastBin = -1; if (race.mode === 'gp' && e.n === race.laps - 1 && !p.finished) setTimeout(() => radio('마지막 랩입니다. 끝까지 집중하세요!'), 2500);
         break;
@@ -314,13 +333,13 @@ function handleEvents() {
       case 'chequered': toast('체커 플래그!', 'y', '', 4000, true); break;
       case 'finish': finishT = 0; toast(`피니시 — P${e.rank}`, e.rank === 1 ? 'p' : 'y', '', 5000, true); radio(e.rank === 1 ? '우승입니다!! 최고의 레이스였어요!' : e.rank <= 3 ? '포디움 피니시! 훌륭합니다.' : '레이스 완주를 축하합니다.'); sound.lap(true); break;
       case 'done': break;
-      case 'contact': sound.impact(e.imp * 2); break;
+      case 'contact': sound.impact(e.imp * 2); if (e.imp > 3) { breakCombo('충돌'); vib(35); } break;
       case 'reset': toast('트랙 복귀', '', '', 1000); break;
     }
   }
   race.events.length = 0;
   // 벽 충돌 효과음
-  const v = race.veh; if (v.impact > 0.5) { sound.impact(v.impact); race.shake = Math.max(race.shake, Math.min(3, v.impact * 0.2)); } v.impact = 0;
+  const v = race.veh; if (v.impact > 3) { breakCombo('벽 충돌'); vib([60, 30, 60]); } if (v.impact > 0.5) { sound.impact(v.impact); race.shake = Math.max(race.shake, Math.min(3, v.impact * 0.2)); } v.impact = 0;
 }
 
 function engineerRadio(dt) {
@@ -333,9 +352,82 @@ function engineerRadio(dt) {
     const b = race.order[p.pos], a = race.order[p.pos - 2];
     if (b && !b.pit && b.interval < 0.7 && p.pos < race.cars.length && can('behind', 45)) { lastMsgT.behind = now; radio(`${b.drv.name} 이(가) 바짝 따라옵니다.`); }
     if (a && !a.pit && p.interval < 0.9 && can('ahead', 60) && p.lap > 1) { lastMsgT.ahead = now; radio(`앞 차 ${a.drv.name} 와 간격 ${p.interval.toFixed(1)}초. 추월 기회를 노리세요.`); }
-    if (p.pos !== posPrev) { if (posPrev && race.t > 4) toast(p.pos < posPrev ? `▲ P${p.pos}` : `▼ P${p.pos}`, p.pos < posPrev ? 'g' : 'r', '', 1400); posPrev = p.pos; }
+    if (p.pos !== posPrev) {
+      if (posPrev && race.t > 4) {
+        if (p.pos < posPrev) { const n = posPrev - p.pos; sc.over += n; addScore(150 * n, `추월 P${p.pos}`, 'g', true); sound.pickup(); vib(25); if (!touchUI) toast(`▲ P${p.pos}`, 'g', '', 1400); }
+        else toast(`▼ P${p.pos}`, 'r', '', 1400);
+      }
+      posPrev = p.pos;
+    }
   }
   if (race.veh.damage > 0.35 && can('dmg', 90)) { lastMsgT.dmg = now; radio('차체 손상이 큽니다. 무리하지 마세요.'); }
+}
+
+// ---------------- 조작 보조 · 출발 반응 · 점수 ----------------
+function startPrompt(grid) {
+  const lvl = ctlMode(), tapName = touchUI ? '<b>BOOST</b> 버튼' : '<b>Space</b>';
+  if (lvl === 'pro') return race.mode === 'ta' ? '<b>W</b> 를 눌러 시동 — 곧 신호등이 켜집니다' : (grid ? '출발 준비 — <b>W</b> 를 누른 채 신호등이 꺼지길 기다리세요' : '<b>W</b> 를 누른 채 신호등이 꺼지길 기다리세요');
+  return touchUI ? `신호등이 꺼지는 순간 ${tapName}을 탭!<br><small>왼쪽 화면을 드래그해서 조향</small>` : `신호등이 꺼지는 순간 ${tapName} 를 누르세요!`;
+}
+function addScore(base, label, kind = '', big = false) {
+  const pts = Math.round(base * sc.combo); sc.score += pts; hud.pop(`${label} +${pts}`, kind, big); hud.score(sc.score, sc.combo, true);
+}
+function breakCombo(why) {
+  if (sc.combo > 1) { hud.pop((why ? why + ' · ' : '') + '콤보 끊김', 'r'); vib(40); }
+  sc.combo = 1; sc.clean = 0; sc.slide = 0; hud.score(sc.score, 1, false);
+}
+function scoreTick(dt) {
+  const p = race.player, v = race.veh; if (race.phase !== 'race' || p.pit || p.finished) return;
+  sc.clean += dt; if (sc.clean >= 8 && sc.combo < 8) { sc.combo++; sc.clean = 0; hud.pop(`COMBO ×${sc.combo}`, 'y'); hud.score(sc.score, sc.combo, true); sound.pickup(); }
+  const off = v.surf.some(k => k >= 2 && k !== 4);
+  if (off) { sc.offT += dt; if (sc.offT > 0.9) { sc.offT = 0; breakCombo('오프 트랙'); } } else sc.offT = Math.max(0, sc.offT - dt);
+  const sk = Math.max(v.skidF, v.skidR), sp = Math.abs(v.u);
+  if (sk > 0.3 && !off && sp > 28) sc.slide += dt * sp * 0.9;
+  else if (sc.slide > 0 && sk < 0.12) { if (sc.slide > 45) addScore(Math.min(600, Math.round(sc.slide)), 'DRIFT', 'y'); sc.slide = 0; }
+  tc?.setBoost(v.battery, v.ersOn); tc?.setPit(p.pitWant);
+}
+function onPad() {
+  const v = race.veh; v.boostT = 2.4; rig.kick = 1; speedPass.uniforms.uFlash.value = 0.25; sound.boost(); vib([20, 30, 50]);
+  hud.pop('BOOST!', 'b', true); addScore(80, '', 'b'); race.shake = Math.max(race.shake, 0.4);
+}
+function gradeOf(score) {
+  const n = race.mode === 'ta' ? Math.max(1, race.player.lapTimes.length) : race.laps, nc = race.cars.length;
+  const k = score / n + (race.mode === 'gp' ? (nc - race.player.pos) / Math.max(1, nc - 1) * 600 : 150);      // 랩당 점수 + 순위 보너스
+  return k >= 2300 ? 'S' : k >= 1500 ? 'A' : k >= 800 ? 'B' : 'C';
+}
+// 쉬움/보통: 가속·브레이크·DRS·피트를 자동으로 (조향과 부스트만 직접)
+function assistInput(inp, dt) {
+  const v = race.veh, p = race.player, T = track, lvl = ctlMode();
+  if (race.phase === 'grid' || race.phase === 'lights') { inp.throttle = 0; inp.brake = 0; return inp; }
+  if (race.phase === 'race' && !st.done) {                                           // 출발 반응 게임
+    const gt = race.goT;
+    if (st.tap >= 0) {
+      st.done = true; tc?.flash(false); const rt = st.tap;
+      if (rt < 0.22) { v.boostT = Math.max(v.boostT, 2.2); rig.kick = 0.8; hud.pop('PERFECT START!', 'p', true); addScore(300, `${Math.round(rt * 1000)}ms`, 'p'); sound.boost(); vib([30, 40, 60]); }
+      else if (rt < 0.45) { v.boostT = Math.max(v.boostT, 1.1); hud.pop('GOOD START', 'g', true); addScore(100, `${Math.round(rt * 1000)}ms`, 'g'); vib(30); }
+      else hud.pop(`${Math.round(rt * 1000)}ms`, '', false);
+    } else if (gt > 0.7) { st.done = true; tc?.flash(false); hud.pop('출발이 늦었어요', 'r'); }
+    else { inp.throttle = 0; inp.brake = 0; return inp; }
+  }
+  if (lvl === 'easy' || lvl === 'normal') {
+    if (lvl === 'easy') {                                                              // 쉬움: 코너 속도를 알아서 맞춰 줌 (검증된 봇과 같은 기준)
+      const idx = Math.floor((((v.s + Math.max(v.u, 0) * 0.25) % T.L) + T.L) % T.L / T.ds) % T.N, vt = T.baseProfile[idx] * 0.8 * (1 - 0.2 * race.wet);
+      inp.brake = Math.max(inp.brake, clamp((v.u - vt) * 0.35 - 0.05, 0, 1)); if (v.u < vt - 1 && !tc?.brake) inp.brake = 0;
+      inp.throttle = inp.brake > 0.05 ? 0 : clamp((vt - v.u) * 0.6 + 0.15, 0, 1);
+    } else inp.throttle = inp.brake > 0.05 ? 0 : 1;
+    inp.drs = !!p.drsAvail && v.u > 40;
+    autoPit(p);
+  }
+  return inp;
+}
+function autoPit(p) {
+  if (race.mode !== 'gp' || race.phase !== 'race' || p.pit || p.finished || p.pitWant || p.lap >= race.laps) return;
+  const dry = p.tire === 'S' || p.tire === 'M' || p.tire === 'H', wet = race.wet;
+  let why = null, next = p.nextTire;
+  if (wet > 0.45 && dry) { why = '비가 내려요! 웻 타이어로 교체'; next = wet > 0.7 ? 'W' : 'I'; }
+  else if (wet < 0.12 && (p.tire === 'W' || p.tire === 'I') && race.wetMode === 'mixed' && race.t > 60) { why = '노면이 말랐어요! 드라이 타이어로 교체'; next = 'M'; }
+  else if (p.wear > 0.8 && race.laps >= 5) { why = '타이어가 닳았어요! 피트 입고'; next = wet > 0.45 ? 'I' : (p.tire === 'H' ? 'M' : 'H'); }
+  if (why) { p.pitWant = true; p.nextTire = next; toast('피트 자동 요청', 'b', `${why} · ${next}`, 2400); }
 }
 
 // ---------------- 봇 (테스트용: ?bot=1) ----------------
@@ -369,9 +461,11 @@ function frame(now) {
 
   // ----- 레이스 진행 -----
   gridT += dt;
-  if (race.phase === 'grid' && gridT > (Q.get('skipintro') ? 1.2 : 1.8)) { race.startLights(); if (race.mode === 'ta') race.lightsOutAt = 3.4; hud.prompt('<b>W</b> 를 누른 채 신호등이 꺼지길 기다리세요'); }
-  if (WARP && race.phase !== 'grid') for (let i = 0; i < WARP; i++) { const wi = bot(race); if (race.phase === 'lights') { wi.throttle = 1; wi.brake = 0; } race.update(dt, wi); tTotal += dt; handleEvents(); }
-  const inp = botOn ? bot(race) : input.read(dt, Math.abs(p.speed));
+  if (race.phase === 'grid' && gridT > (Q.get('skipintro') ? 1.2 : 1.8)) { race.startLights(); if (race.mode === 'ta') race.lightsOutAt = 3.4; hud.prompt(startPrompt(false)); }
+  if (WARP && race.phase !== 'grid') for (let i = 0; i < WARP; i++) { const wi = bot(race); if (race.phase === 'lights') { wi.throttle = 1; wi.brake = 0; } if (botSteer) { if (st.go >= 0 && !st.done && race.goT > 0.15) st.tap = race.goT; assistInput(wi, dt); } race.update(dt, wi); tTotal += dt; handleEvents(); engineerRadio(dt); if (race.phase === 'race' && !race.player.pit && !race.player.finished) { if (fx.pads.update(dt, tTotal, race.veh.s, race.veh.d)) onPad(); } scoreTick(dt); }
+  let inp = botOn ? bot(race) : input.read(dt, Math.abs(p.speed));
+  if (botSteer) { inp.steer = bot(race).steer; inp.analog = true; if (st.go >= 0 && !st.done && race.goT > 0.15) st.tap = race.goT; }
+  if (!botOn && ctlMode() !== 'pro') inp = assistInput(inp, dt);
   if (race.phase === 'grid' || race.phase === 'lights') { if (botOn) inp.throttle = 1; }
   inp.reset = pendingReset; pendingReset = false;
   if (race.phase === 'lights' && botOn) { inp.throttle = 1; inp.brake = 0; }
@@ -379,6 +473,8 @@ function frame(now) {
   race.update(dt, doneInp);
   if (hudHidden === false && race.phase === 'race' && race.goT > 3) hud.prompt('');
   handleEvents(); engineerRadio(dt);
+  if (race.phase === 'race' && !p.pit && !p.finished) { const hit = fx.pads.update(dt, tTotal, v.s, v.d); if (hit) onPad(); } else fx.pads.update(dt, tTotal, null, 0);
+  scoreTick(dt);
   applyWet(race.wet);
 
   // 델타 (플레이어 vs 베스트랩)
@@ -394,7 +490,7 @@ function frame(now) {
   updateFX(dt); fx.guide.update(p.s, world); fx.update(dt, tTotal, camera, camVel, race.wet, innerHeight * pixelRatio);
   updateAudio(dt); hud.update(dt, race, { t: tTotal, delta });
   // 속도감 후처리
-  const su = speedPass.uniforms; su.uSpeed.value = damp(su.uSpeed.value, clamp((Math.abs(p.speed) - 40) / 55, 0, 1) * (camIdx === 2 ? 0.8 : 1), 4, dt); su.uTime.value = tTotal; su.uFlash.value = damp(su.uFlash.value, Math.min(0.8, race.veh.wallHit * 0.05), 8, dt); race.veh.wallHit *= Math.exp(-8 * dt);
+  const su = speedPass.uniforms; su.uSpeed.value = damp(su.uSpeed.value, clamp((Math.abs(p.speed) - 40) / 55, 0, 1) * (camIdx === 2 ? 0.8 : 1) + (v.boostT > 0 ? 0.35 * Math.min(1, v.boostT / 0.5) : 0), 4, dt); su.uTime.value = tTotal; su.uFlash.value = damp(su.uFlash.value, Math.min(0.8, race.veh.wallHit * 0.05), 8, dt); race.veh.wallHit *= Math.exp(-8 * dt);
   // 피니시 후 결과창
   if (finishT > 4.2 && !resultsShown) showResults();
   composer.render(dt);
@@ -402,7 +498,9 @@ function frame(now) {
 const _zero = new THREE.Vector3(), _camVel = new THREE.Vector3();
 
 function showResults() {
-  resultsShown = true; const nr = race.mode === 'ta' ? false : false; hud.results(race, null, nr); $('results').classList.remove('hidden'); input.enabled = false;
+  resultsShown = true; const nr = false; tc?.setVisible(false);
+  const rec = menu.recordScore(sc.score), extra = { score: sc.score, grade: gradeOf(sc.score), best: rec.best, newBest: rec.isNew && rec.prev > 0, over: sc.over };
+  hud.results(race, null, nr, extra); $('results').classList.remove('hidden'); input.enabled = false;
 }
 
 // 적응형 해상도

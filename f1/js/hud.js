@@ -14,6 +14,7 @@ export class HUD {
     this.pods = [...this.el.lights.querySelectorAll('.pod')]; this.rows = []; this.acc = 0; this.mini = $('minimap'); this.mctx = this.mini.getContext('2d'); this.visible = true;
     this._last = {};
   }
+  setMobile(on) { this.mobile = !!on; this.el.hud.classList.toggle('mob', !!on); }
   show(on) { this.el.hud.classList.toggle('hidden', !on); }
   toggle() { this.visible = !this.visible; this.el.hud.classList.toggle('off', !this.visible); return this.visible; }
   set(id, v, key = id) { if (this._last[key] !== v) { this._last[key] = v; $(id).textContent = v; } }
@@ -25,7 +26,7 @@ export class HUD {
     for (let i = 0; i < this.nRows; i++) { const r = document.createElement('div'); r.className = 'tw-row'; r.innerHTML = '<span class="tw-p"></span><span class="tw-t"></span><span class="tw-c"></span><span class="tw-g"></span>'; this.el.tower.appendChild(r); this.rows.push({ r, p: r.children[0], t: r.children[1], c: r.children[2], g: r.children[3], key: '' }); }
     this.el.tower.style.display = race.mode === 'ta' ? 'none' : '';
     this.el.msg.innerHTML = ''; this.el.radio.innerHTML = ''; this.lights(-1); this.prompt('');
-    $('touch').classList.toggle('hidden', !touch);
+    this.setMobile(touch); this.score(0, 1, false); $('pops').innerHTML = ''; $('posbox').style.visibility = race.mode === 'ta' ? 'hidden' : '';
     this._buildMap(track);
     $('tbWx').textContent = race.wetMode === 'rain' ? '🌧 비' : race.wetMode === 'mixed' ? '⛅ 변덕' : '☀ 맑음';
     this.dtime = 0; this.bestShown = null;
@@ -49,6 +50,10 @@ export class HUD {
     track.drs.forEach(z => { g.strokeStyle = 'rgba(39,224,123,.95)'; g.lineWidth = 2.2; g.beginPath(); for (let s = z.a; s <= z.b; s += 6) { const i = Math.floor(s / track.ds) % N, [px, pz] = this.mp(track.x[i], track.z[i]); s === z.a ? g.moveTo(px, pz) : g.lineTo(px, pz); } g.stroke(); });
   }
 
+  addPads(list) {
+    const g = this.bg.getContext('2d'); g.save(); for (const p of list) { const [px, pz] = this.mp(p.x, p.z); g.fillStyle = '#33d6ff'; g.strokeStyle = 'rgba(0,0,0,.85)'; g.lineWidth = 1.4; g.beginPath(); g.arc(px, pz, 3.1, 0, 6.283); g.stroke(); g.fill(); } g.restore();
+  }
+
   // 타이밍 타워 (5Hz)
   _tower(race) {
     const order = race.order, me = race.player, n = order.length, max = this.nRows; let list;
@@ -64,6 +69,14 @@ export class HUD {
       r.p.textContent = c.pos; r.t.style.background = c.tm.c1; r.c.textContent = c.drv.code; r.r.classList.toggle('me', c === me);
       r.g.innerHTML = (tag === 'pit' ? '<span class="tw-x tw-pit">PIT</span>' : tag === 'fl' ? '<span class="tw-x tw-fl">FL</span>' : '') + g;
     }
+  }
+
+  _posbox(race) {
+    const p = race.player, n = race.cars.length, a = race.order[p.pos - 2], b = race.order[p.pos];
+    this.set('pbPos', 'P' + p.pos); this.set('pbOf', '/' + n);
+    const gp = (c, g) => c.pit ? 'PIT' : g > 99 ? '--' : g.toFixed(1) + 's';
+    this.set('pbAhead', a ? '' : '선두', 'pbA0'); if (a) { const h = `<em>▲</em><b>${a.drv.code}</b>${gp(a, p.interval)}`; if (this._last.pbA1 !== h) { this._last.pbA1 = h; $('pbAhead').innerHTML = h; } } else this._last.pbA1 = null;
+    if (b) { const h = `<em>▼</em><b>${b.drv.code}</b>${gp(b, b.interval)}`; if (this._last.pbB1 !== h) { this._last.pbB1 = h; $('pbBehind').innerHTML = h; } } else { this._last.pbB1 = null; $('pbBehind').textContent = ''; }
   }
 
   _minimap(race) {
@@ -102,7 +115,7 @@ export class HUD {
     const lt = race.mode === 'ta' ? `${lap}` : `${lap} / ${race.laps}`; if (this._last.tbLapT !== lt) { this._last.tbLapT = lt; $('tbLap').innerHTML = `<small>LAP</small><b>${lt}</b>`; }
     const tm = Math.max(0, race.t); this.set('tbMid', `${Math.floor(tm / 60)}:${String(Math.floor(tm % 60)).padStart(2, '0')}`);
     // 5Hz
-    if (this.acc > 0.2) { this.acc = 0; if (race.mode !== 'ta') this._tower(race); }
+    if (this.acc > 0.2) { this.acc = 0; if (race.mode !== 'ta') { this._tower(race); this._posbox(race); } }
     this._minimap(race);
   }
 
@@ -116,13 +129,22 @@ export class HUD {
     setTimeout(() => d.classList.add('out'), ms); setTimeout(() => d.remove(), ms + 700);
   }
   lights(n) { this.el.lights.classList.toggle('show', n >= 0); this.pods.forEach((p, i) => p.classList.toggle('on', i < n)); }
+  score(v, combo, bump) {
+    this.set('sbScore', v.toLocaleString('en-US'), 'sbS'); const cb = $('sbCombo'), t = combo > 1 ? '×' + combo : ''; if (this._last.sbC !== t) { this._last.sbC = t; cb.textContent = t; }
+    if (bump) { cb.classList.remove('bump'); void cb.offsetWidth; cb.classList.add('bump'); setTimeout(() => cb.classList.remove('bump'), 160); }
+  }
+  pop(text, kind = '', big = false) {
+    const el = document.createElement('div'); el.className = 'pop ' + kind + (big ? ' big' : ''); el.textContent = text; const box = $('pops'); box.appendChild(el);
+    while (box.children.length > 4) box.firstChild.remove(); setTimeout(() => el.remove(), 1350);
+  }
   prompt(html) { this.el.prompt.innerHTML = html; }
 
-  results(race, best, newRecord) {
+  results(race, best, newRecord, extra) {
     const list = race.results(), me = race.player, tbl = $('resTable'); tbl.innerHTML = '';
     const my = list.find(r => r.car === me);
     $('resTitle').textContent = race.mode === 'ta' ? '타임어택 결과' : my.pos === 1 ? '🏆 우승!' : my.pos <= 3 ? `포디움 · P${my.pos}` : `P${my.pos} 피니시`;
     $('resSub').textContent = `${race.track.def.name} · ${race.mode === 'ta' ? '최고 ' + fmtTime(me.bestLap) : race.laps + '랩'}${newRecord ? ' · 🎉 신기록!' : ''}`;
+    const rs = $('resScore'); rs.innerHTML = extra ? `<span class="g g${extra.grade}">${extra.grade}</span><span class="v"><small>SCORE</small><b>${extra.score.toLocaleString('en-US')}</b></span><span class="v"><small>${extra.newBest ? '신기록!' : 'BEST'}</small><b>${extra.best.toLocaleString('en-US')}</b></span><span class="v"><small>OVERTAKES</small><b>${extra.over}</b></span>` : '';
     if (race.mode === 'ta') {
       me.lapTimes.forEach((t, i) => { const d = document.createElement('div'); d.className = 'rr' + (t === me.bestLap ? ' me' : ''); d.innerHTML = `<span class="p">${i + 1}</span><span class="t" style="background:${me.tm.c1}"></span><span class="n">랩 ${i + 1}</span><span class="g">${fmtTime(t)}</span>`; tbl.appendChild(d); });
       return;

@@ -18,6 +18,8 @@ cd f1 && python3 -m http.server 8000   # → http://localhost:8000
 - **연출** — 블룸·ACES 톤매핑·MSAA, 그림자, 비/젖은 노면, 타이어 연기·스키드 마크·스파크, 속도감 후처리, 카메라 5종(추적 2·칵핏·T-캠·중계)과 인트로 플라이오버, 3D 쇼룸 메뉴.
 - **사운드** — WebAudio 로 합성한 V6 터보 하이브리드 엔진(터빈 휘파람, 변속/백파이어), 타이어·연석·바람·비·충돌, 주변 차량 도플러.
 - **입력** — 키보드, 게임패드, 터치(모바일). 해상도는 프레임 시간에 따라 자동 조절됩니다.
+- **모바일 최적화** — 화면을 가리는 버튼 대신 *왼쪽 화면 어디서나 드래그*로 조향(플로팅 슬라이더), 오른쪽 아래에 BRAKE·BOOST 두 개만 둡니다. 쉬움/보통 모드는 가속·DRS·피트를 자동으로 처리하고(쉬움은 코너 브레이크까지), HUD는 순위·간격·미니맵·속도만 남긴 컴팩트 레이아웃입니다. 가로/세로 화면 모두 지원, 진동(햅틱) 피드백 포함.
+- **재미 요소** — 도로 위 *부스트 패드*(밟으면 약 2.4초 가속), 추월·드리프트·섹터 퍼플/그린·최고 랩으로 쌓는 *점수와 콤보(×1~×8)*, 신호등이 꺼지는 순간 BOOST 를 누르는 *출발 반응 게임*(PERFECT START), 완주 후 S/A/B/C 등급과 트랙별 최고 점수 기록, 플레이어와 격차가 벌어지면 AI 가 살짝 조절되는 *고무줄 밸런스*.
 
 ## 조작
 
@@ -31,6 +33,17 @@ cd f1 && python3 -m http.server 8000   # → http://localhost:8000
 | L | 레이싱 라인 | R | 트랙 복귀 |
 | M | 소리 | Esc | 일시정지 |
 
+## 모바일 조작
+
+| 동작 | 방법 |
+|---|---|
+| 조향 | 화면 왼쪽을 좌우로 드래그 (오른쪽으로 밀면 우회전, 손을 떼면 직진) |
+| 브레이크 | 오른쪽 아래 **BRAKE** (쉬움 모드는 코너 앞에서 자동 감속) |
+| 부스트 | **BOOST** — ERS 배터리 사용, 노란 링이 남은 양. 출발 때는 신호등이 꺼지는 순간 탭 |
+| 카메라/피트/일시정지 | 오른쪽 위 작은 아이콘 |
+
+메뉴의 *조작 방식*: **쉬움**(가속·브레이크·DRS·피트 자동) · **보통**(가속 자동, 브레이크 직접) · **프로**(전부 직접, GAS 버튼 표시). 터치 조향 감도는 *상세 설정*에서 바꿉니다. 키보드로 플레이할 때는 기본이 프로입니다.
+
 ## 구조
 
 ```
@@ -43,9 +56,9 @@ js/
   trackdefs.js 서킷 정의      teams.js  가상 팀/드라이버
   trackmesh.js 노면·연석·벽·지형  props.js  스탠드·건물·나무·피트
   env.js       하늘·조명·안개  car.js    머신 모델·리버리
-  camera.js  input.js  hud.js  menu.js  showroom.js  audio.js  fx.js  util.js
+  camera.js  input.js  touch.js  hud.js  menu.js  showroom.js  audio.js  fx.js  util.js
 vendor/  three.js 와 postprocessing 애드온(복사본)
 fonts/   Titillium Web, Orbitron (SIL OFL)
 ```
 
-테스트용 URL 파라미터: `?auto=1&track=0&laps=3&weather=rain&cam=2&q=low&skipintro=1` (메뉴 건너뛰고 바로 시작).
+테스트용 URL 파라미터: `?auto=1&track=0&laps=3&weather=rain&cam=2&q=low&skipintro=1` (메뉴 건너뛰고 바로 시작), `&ctl=easy|normal|pro`(조작 방식), `&touch=1`(터치 UI 강제), `&bot=1`(자동 주행) / `&bot=steer`(조향만 봇, 보조 로직 테스트).

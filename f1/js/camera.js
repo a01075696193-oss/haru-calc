@@ -78,7 +78,7 @@ export class CameraRig {
       const dist = cam.position.distanceTo(_v);
       tfov = clamp(2 * Math.atan(4.6 / Math.max(dist, 8)) * 180 / Math.PI, 14, 52);
     }
-    this.fov = damp(this.fov, tfov, 5, dt);
+    this.kick = damp(this.kick || 0, 0, 2.2, dt); this.fov = damp(this.fov, tfov + this.kick * 13, 6, dt);
     if (Math.abs(cam.fov - this.fov) > 0.01) { cam.fov = this.fov; cam.updateProjectionMatrix(); }
     // 지형 아래로 파고들지 않도록
     if (this.world.heightAt && this.mode !== 2 && this.mode !== 3) { const gy = this.world.heightAt(cam.position.x, cam.position.z) + 0.7; if (cam.position.y < gy) cam.position.y = gy; }

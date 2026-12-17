@@ -142,10 +142,70 @@ export const SpeedShader = {
     }`,
 };
 
+
+// ---------- 부스트 패드 ----------
+const PAD_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+const PAD_FS = `
+  uniform float uTime, uAct; varying vec2 vUv;
+  void main(){
+    float x = abs(vUv.x - 0.5) * 2.0;
+    float f = vUv.y * 3.0 - uTime * 2.4;
+    float chev = fract(f + x * 0.62);
+    float band = smoothstep(0.0, 0.08, chev) * (1.0 - smoothstep(0.40, 0.52, chev));
+    float edge = smoothstep(0.80, 0.96, x);
+    float fade = smoothstep(0.0, 0.14, vUv.y) * (1.0 - smoothstep(0.86, 1.0, vUv.y));
+    float a = clamp(band * 0.95 + edge * 0.85 + 0.16, 0.0, 1.0) * fade;
+    vec3 col = mix(vec3(0.05, 0.75, 1.0), vec3(1.0, 0.82, 0.25), band) * (1.5 + edge * 1.3 + uAct * 2.5);
+    gl_FragColor = vec4(col, a * (0.8 + 0.2 * sin(uTime * 9.0)));
+  }`;
+
+export class BoostPads {
+  constructor(scene, track) {
+    const T = track, L = T.L, N = T.N; this.track = track; this.pads = []; this.t = 0;
+    const kapAt = (s) => Math.abs(T.kap[Math.floor((((s % L) + L) % L) / T.ds) % N]);
+    const bend = (s) => { let m = 0; for (let k = -44; k <= 44; k += 8) m = Math.max(m, kapAt(s + k)); return m; };
+    const count = clamp(Math.round(L / 640), 5, 8), win = L / count * 0.42;
+    for (let k = 0; k < count; k++) {
+      const target = L * (k + 0.5) / count; let best = null, bv = 1e9;
+      for (let o = -win; o <= win; o += 6) {
+        const s = ((target + o) % L + L) % L; if (s > L - 190 || s < 170) continue;       // 그리드/출발선 근처는 제외
+        const b = bend(s) * 1000; if (b > 3.6) continue;                                     // 충분히 곧은 곳만
+        let mx = 0; for (let k = 0; k <= 320; k += 16) mx = Math.max(mx, T.baseProfile[Math.floor((((s + k) % L) + L) % L / T.ds) % N]);
+        const ratio = T.baseProfile[Math.floor(s / T.ds) % N] / mx;                          // 낮을수록 '코너 탈출 후 가속 구간'
+        const sc = b + ratio * 4 + Math.abs(o) * 0.0012; if (sc < bv) { bv = sc; best = s; }
+      }
+      if (best == null) continue;
+      this.pads.push(this._make(scene, best));
+    }
+  }
+  _make(scene, s0) {
+    const T = this.track, d0 = T.sampleLine(T.lineD, s0), hw = 2.7, len = 15, seg = 8, pos = [], uv = [], idx = [], p = {};
+    for (let j = 0; j <= seg; j++) {
+      const s = s0 - len / 2 + len * j / seg; T.pointAt(s, d0, p); const nx = p.tz, nz = -p.tx, y = p.y + 0.075;      // 왼쪽 법선 (tz,-tx)
+      pos.push(p.x + nx * hw, y, p.z + nz * hw, p.x - nx * hw, y, p.z - nz * hw); uv.push(0, j / seg, 1, j / seg);
+      if (j < seg) { const a = j * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+    const mat = new THREE.ShaderMaterial({ vertexShader: PAD_VS, fragmentShader: PAD_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { uTime: { value: 0 }, uAct: { value: 0 } } });
+    const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 2; scene.add(mesh);
+    T.pointAt(s0, d0, p); return { s: s0, d: d0, x: p.x, z: p.z, mat, cd: 0, act: 0 };
+  }
+  // 플레이어가 패드를 밟았는지: 밟은 패드를 돌려준다
+  update(dt, t, s, d) {
+    const L = this.track.L; let hit = null;
+    for (const pd of this.pads) {
+      pd.mat.uniforms.uTime.value = t; pd.act = Math.max(0, pd.act - dt * 1.6); pd.mat.uniforms.uAct.value = pd.act; pd.cd -= dt;
+      let ds = (s ?? 0) - pd.s; ds = ds - Math.round(ds / L) * L;
+      if (s != null && pd.cd <= 0 && Math.abs(ds) < 8.5 && Math.abs(d - pd.d) < 3.3) { pd.cd = 2.5; pd.act = 1; hit = pd; }
+    }
+    return hit;
+  }
+}
+
 export class FX {
   constructor(scene, track, world) {
     this.scene = scene; this.smoke = new Particles(scene, 700, false); this.sparks = new Particles(scene, 260, true);
-    this.skids = new Skids(scene); this.rain = new Rain(scene); this.guide = new LineGuide(scene, track, world); this.R = rng(99); this.track = track; this.sparkT = 0;
+    this.skids = new Skids(scene); this.rain = new Rain(scene); this.guide = new LineGuide(scene, track, world); this.pads = new BoostPads(scene, track); this.R = rng(99); this.track = track; this.sparkT = 0;
   }
   update(dt, t, cam, camVel, wet, viewH) {
     const scale = viewH / (2 * Math.tan(cam.fov * Math.PI / 360));
@@ -160,5 +220,6 @@ export class FX {
   dust(x, y, z, vx, vz, grav = 0) { const R = this.R; this.smoke.emit(x + (R() - 0.5) * 0.6, y + 0.1, z + (R() - 0.5) * 0.6, vx * 0.3 + (R() - 0.5) * 3, 1 + R() * 2.2, vz * 0.3 + (R() - 0.5) * 3, 0.9 + R() * 0.9, 0.5, 2.4, 0.5, grav ? 0.45 : 0.55, grav ? 0.42 : 0.48, grav ? 0.4 : 0.38, 2.2, 1.2); }
   spark(x, y, z, vx, vz) { const R = this.R; for (let i = 0; i < 3; i++) this.sparks.emit(x + (R() - 0.5) * 0.5, y + 0.06, z + (R() - 0.5) * 0.5, vx * 0.15 + (R() - 0.5) * 6, 1 + R() * 3, vz * 0.15 + (R() - 0.5) * 6, 0.35 + R() * 0.4, 0.13, 0.05, 1, 1.0, 0.55, 0.2, 0.4, 9); }
   spray(x, y, z, vx, vz, k) { const R = this.R; if (k < 0.1) return; this.smoke.emit(x + (R() - 0.5) * 0.5, y + 0.2, z + (R() - 0.5) * 0.5, vx * 0.18 + (R() - 0.5) * 2, 1.5 + R() * 2, vz * 0.18 + (R() - 0.5) * 2, 0.8 + R() * 0.8, 0.8, 4.4, 0.2 * k, 0.78, 0.82, 0.86, 1.6, -0.2); }
+  boostFlame(x, y, z, vx, vz) { const R = this.R; this.sparks.emit(x + (R() - 0.5) * 0.3, y + 0.3, z + (R() - 0.5) * 0.3, vx * 0.55 + (R() - 0.5) * 2, 0.4 + R() * 1.2, vz * 0.55 + (R() - 0.5) * 2, 0.35 + R() * 0.25, 0.5, 0.1, 1, 0.3, 0.75, 1.0, 2.5, 0); }
   launchSmoke(x, y, z, vx, vz) { const R = this.R; for (let i = 0; i < 2; i++) this.smoke.emit(x + (R() - 0.5), y + 0.15, z + (R() - 0.5), vx * 0.2 + (R() - 0.5) * 2, 0.6 + R(), vz * 0.2 + (R() - 0.5) * 2, 1.2 + R(), 1, 5, 0.5, 0.92, 0.92, 0.92, 1.3, -0.2); }
 }
