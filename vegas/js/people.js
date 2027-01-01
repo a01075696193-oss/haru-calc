@@ -58,6 +58,7 @@ export class People {
   _sync(K) { let n = 0; K.users.forEach(a => { if (!a.visible) return; K.row.array[n] = a.row; K.tint.array.set([a.tint[0], a.tint[1], a.tint[2], a.tint[3] || 0], n * 4); n++; }); K.row.needsUpdate = K.tint.needsUpdate = true; K.g.instanceCount = n; K.mesh.visible = n > 0; }
   sync() { for (const k in this.kinds) if (this.kinds[k].g) this._sync(this.kinds[k]); }
   update(dt, cam) { let any = false; for (const a of this.actors) if (a.visible) { a.update(dt, cam); any = true; } if (any) this.tex.needsUpdate = true; }
+  rest(names) { for (const k of names) { const K = this.kinds[k]; if (!K || !K.g || K.users.length) continue; K.g.dispose(); K.map.dispose(); K.nmap && K.nmap.dispose(); } } // frees video memory only, everything uploads again when shown next
   dispose(names) { for (const k of names || Object.keys(this.kinds)) { const K = this.kinds[k]; if (!K || !K.g) continue; while (K.users.length) this.remove(K.users[0]); K.g.dispose(); K.map.dispose(); K.nmap && K.nmap.dispose(); K.mesh.material.dispose(); this.scene.remove(K.mesh); delete this.kinds[k]; } }
 }
 let IX = null; const HQ = new THREE.Quaternion(), HY = new THREE.Quaternion(0, 1, 0, 0), HP = new THREE.Vector3(), HS = new THREE.Vector3();
