@@ -34,12 +34,12 @@ float ggx(float nh,float a){float a2=a*a,d=nh*nh*(a2-1.)+1.;return a2/(3.1416*d*
 vec2 ab(float r,float nv){vec4 q=r*vec4(-1.,-.0275,-.572,.022)+vec4(1.,.0425,1.04,-.04);float a=min(q.x*q.x,exp2(-9.28*nv))*q.x+q.y;return vec2(-1.04,1.04)*a+q.zw;}
 vec3 fogit(vec3 c,vec3 p){float d=distance(p,cameraPosition),h=exp(-max(p.y,0.)*.012);return mix(c,uFogC,(1.-exp(-d*uFogD))*mix(.55,1.,h));}
 vec3 shade(vec3 P,vec3 N,vec3 V,vec3 alb,float ro,float me,float coat,float ao,float wrap){
-  vec3 F0=mix(vec3(.04),alb,me),dif=alb*(1.-me);float nv=clamp(dot(N,V),.02,1.);vec3 R=reflect(-V,N);
+  vec3 nx=dFdx(N),ny=dFdy(N);float kr=min(.55*(dot(nx,nx)+dot(ny,ny)),.20);ro=sqrt(sqrt(min(1.,ro*ro*ro*ro+kr)));float ck=sqrt(sqrt(kr));vec3 F0=mix(vec3(.04),alb,me),dif=alb*(1.-me);float nv=clamp(dot(N,V),.02,1.);vec3 R=reflect(-V,N);
   float rm=room(P);vec3 fl=field(P+N*1.2);vec3 amb=mix(uGnd,uSky,N.y*.5+.5)+fl*(.25+.25*N.y+.14*wrap);if(rm>0.)amb=mix(amb,indoor(P,N),rm);vec3 c=dif*amb*ao;vec3 sp=vec3(0.),cs=vec3(0.);float a=max(ro*ro,.015);
   float kd=max(0.,(dot(N,uKeyDir)+wrap)/(1.+wrap));c+=dif*uKeyCol*kd*mix(ao,1.,.5);{vec3 H=normalize(uKeyDir+V);sp+=uKeyCol*ggx(max(dot(N,H),0.),a)*.25*step(.0,dot(N,uKeyDir));}
-  for(int i=0;i<${NL};i++){vec3 L=uLP[i].xyz-P;float d2=dot(L,L);if(uLP[i].w>0.){L*=inversesqrt(d2);float at=uLP[i].w/(d2+1.)*(1.-rm);vec3 lc=uLC[i]*at;float nl=max(0.,(dot(N,L)+wrap)/(1.+wrap));c+=dif*lc*nl*mix(ao,1.,.4);vec3 H=normalize(L+V);float nh=max(dot(N,H),0.);sp+=lc*ggx(nh,a)*.25*step(0.,dot(N,L));if(coat>0.)cs+=lc*ggx(nh,.012)*.25*step(0.,dot(N,L));}}
+  for(int i=0;i<${NL};i++){vec3 L=uLP[i].xyz-P;float d2=dot(L,L);if(uLP[i].w>0.){L*=inversesqrt(d2);float at=uLP[i].w/(d2+1.)*(1.-rm);vec3 lc=uLC[i]*at;float nl=max(0.,(dot(N,L)+wrap)/(1.+wrap));c+=dif*lc*nl*mix(ao,1.,.4);vec3 H=normalize(L+V);float nh=max(dot(N,H),0.);sp+=lc*ggx(nh,a)*.25*step(0.,dot(N,L));if(coat>0.)cs+=lc*ggx(nh,max(.012,ck*ck))*.25*step(0.,dot(N,L));}}
   vec2 b=ab(ro,nv);float so=clamp(ao*ao*1.3,0.,1.);vec3 e1=env(R,ro*uEnvLod);if(rm>0.)e1=mix(e1,envG(P,R,ro),rm);c+=(e1*so+sp*mix(so,1.,.4))*(F0*b.x+b.y);
-  if(coat>0.){float f=(.04+.96*pow(1.-nv,5.))*coat;vec3 e2=env(R,.6);if(rm>0.)e2=mix(e2,envG(P,R,.05),rm);c=c*(1.-f)+(e2*so+cs*mix(so,1.,.5))*f;}
+  if(coat>0.){float f=(.04+.96*pow(1.-nv,5.))*coat;vec3 e2=env(R,.6+ck*5.);if(rm>0.)e2=mix(e2,envG(P,R,.05+ck*.8),rm);c=c*(1.-f)+(e2*so+cs*mix(so,1.,.5))*f;}
   return c;}
 `;
 // object-space 2x2 twill, returns normal offset (xy) and tone (z); fades out before it can alias

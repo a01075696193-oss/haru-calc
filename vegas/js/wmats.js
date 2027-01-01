@@ -26,7 +26,7 @@ if(kind<.5){float hw=7.,line=vC.r*20.-10.,brk=vC.g;float ad=abs(d);
  alb=vec3(.115,.118,.124)*(.62+.55*fine)*(.85+.3*big);ro=.46;float a=-d;alb*=1.-.25*exp(-pow((a-13.4)/1.6,2.));paint=max(ln(a,15.85,.06,fw.y),ln(a,11.05,.06,fw.y));
  if(vC.b>.5){vec2 q=vec2(mod(s+90.+6.,16.)-8.,a-18.5);vec2 f2=fw*1.3;float b=bx(q,vec2(-3.4,-1.75),vec2(3.4,-1.65),f2);b=max(b,bx(q,vec2(-3.4,1.65),vec2(3.4,1.75),f2));b=max(b,bx(q,vec2(3.25,-1.75),vec2(3.4,1.75),f2));for(int i=0;i<4;i++){vec2 e=q-vec2(i<2?1.75:-1.65,mod(float(i),2.)<.5?-.8:.8);b=max(b,bx(abs(e),vec2(.30,.18),vec2(.38,.26),f2)*step(.1,1.));}pc=mix(vec3(.8),vec3(.95,.62,.02),step(3.2,abs(q.x)));paint=max(paint,b);}
 }else if(kind<2.5){alb=vec3(.030,.031,.036)*(.8+.4*big);ro=.20+.10*fine;N=vec3(0.,1.,0.);vec2 t=abs(fract(w/1.2)-.5);float jl=smoothstep(.5-.006-fwidth(w.x),.5,max(t.x,t.y));alb*=1.-.45*jl;} // paddock tiles
-else if(kind<3.5){float n=vn(w*46.)*.5+vn(w*17.)*.5;alb=vec3(.62,.010,.085)*(.45+.55*n);ro=.95;N=vec3(0.,1.,0.);paint=ln(abs(vUv.y),1.62,.05,fw.y)*1.;pc=vec3(.8,.62,.2);} // carpet
+else if(kind<3.5){float n=vn(w*46.)*.5+vn(w*17.)*.5;alb=vec3(.27,.004,.022)*(.40+.60*n)*(.9+.2*step(.5,fract(w.x*1.6)));ro=.97;N=vec3(0.,1.,0.);paint=ln(abs(vUv.y),1.62,.045,fw.y)*1.;pc=vec3(.34,.24,.075);} // carpet
 else if(kind<4.5){float ad=abs(d);alb*=1.15;paint=ln(ad,6.6,.07,fw.y);float ds=step(fract(s/12.),.35);paint=max(paint,ln(ad,3.3,.07,fw.y)*ds);float yl=max(ln(d,.16,.06,fw.y),ln(d,-.16,.06,fw.y));pc=mix(pc,vec3(.75,.48,.02),yl);paint=max(paint,yl);} // boulevard
 else {alb=vec3(.030,.033,.034)*(.6+.8*big)*(.7+.6*fine);ro=.8;}
 alb=mix(alb,pc*(.72+.35*fine),paint*.92);ro=mix(ro,.5,paint);ro=mix(ro,.12,uWet);
