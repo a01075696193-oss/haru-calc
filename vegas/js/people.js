@@ -10,9 +10,11 @@ const T = new Float32Array(64);
 function qFromTo(o, i, ax, ay, az, bx, by, bz) { let d = ax * bx + ay * by + az * bz; if (d < -.9999) { o[i] = 1; o[i + 1] = o[i + 2] = o[i + 3] = 0; return; } let x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx, w = 1 + d; const n = 1 / Math.hypot(x, y, z, w); o[i] = x * n; o[i + 1] = y * n; o[i + 2] = z * n; o[i + 3] = w * n; }
 const slerpI = (o, i, w) => { const n = o[i + 3] < 0 ? -1 : 1; o[i] *= w; o[i + 1] *= w; o[i + 2] *= w; o[i + 3] = 1 + (o[i + 3] * n - 1) * w; if (n < 0) { o[i] *= -1; o[i + 1] *= -1; o[i + 2] *= -1; } const l = 1 / Math.hypot(o[i], o[i + 1], o[i + 2], o[i + 3]); o[i] *= l; o[i + 1] *= l; o[i + 2] *= l; o[i + 3] *= l; };
 export const clips = { map: {}, bones: null, idx: {} };
+// walking loops keep their stride but lose the forward drift, so that the game moves the feet at exactly the right speed
+function inPlace(P, c) { const n = c.f, d = P[(n - 1) * 3 + 2] - P[2]; if (!c.loop || Math.abs(d) < .5) return P; const k = d / (n - 1), m = P[2] + d / 2; c.vel = k * c.fps; for (let i = 0; i < n; i++) P[i * 3 + 2] -= P[2] * 0 + m + k * (i - (n - 1) / 2); return P; }
 export async function loadClips() {
   if (clips.bones) return; const p = await loadPack(BASE + 'clips.pak'), B = clips.bones = p.meta.bones.map(b => b.replace('Bip01 ', '')); B.forEach((b, i) => clips.idx[b] = i); clips.crowd = p.meta.crowd.map(b => clips.idx[b.replace('Bip01 ', '')]);
-  for (const k in p.meta.clips) { const c = p.meta.clips[k], st = p.arr(c.st), q = p.arr(c.q), n = B.length, slot = new Int16Array(n).fill(-1); c.mv.forEach((b, i) => slot[b] = i); clips.map[k] = { f: c.f, fps: c.fps, loop: c.loop, n: c.mv.length, slot, st, q, p: p.arr(c.p), dur: c.f / c.fps }; }
+  for (const k in p.meta.clips) { const c = p.meta.clips[k], st = p.arr(c.st), q = p.arr(c.q), n = B.length, slot = new Int16Array(n).fill(-1); c.mv.forEach((b, i) => slot[b] = i); clips.map[k] = { f: c.f, fps: c.fps, loop: c.loop, n: c.mv.length, slot, st, q, p: inPlace(Float32Array.from(p.arr(c.p)), c), dur: c.f / c.fps, vel: c.vel || 0 }; }
 }
 // sample a clip into local quaternions; returns pelvis position in P
 function sample(c, t, Q, P) {
@@ -32,7 +34,7 @@ class Rig { // rest skeleton of one avatar
 }
 const writeBone = (M, o, q, i, px, py, pz) => { const x = q[i], y = q[i + 1], z = q[i + 2], w = q[i + 3]; M[o] = 1 - 2 * (y * y + z * z); M[o + 1] = 2 * (x * y - z * w); M[o + 2] = 2 * (x * z + y * w); M[o + 3] = px; M[o + 4] = 2 * (x * y + z * w); M[o + 5] = 1 - 2 * (x * x + z * z); M[o + 6] = 2 * (y * z - x * w); M[o + 7] = py; M[o + 8] = 2 * (x * z - y * w); M[o + 9] = 2 * (y * z + x * w); M[o + 10] = 1 - 2 * (x * x + y * y); M[o + 11] = pz; };
 const SK = /* glsl */`uniform highp sampler2D uBones;attribute vec4 ji,jw;
-void sk(inout vec3 p,inout vec3 n,int row){vec3 P=vec3(0.),N=vec3(0.);vec4 q=vec4(p,1.);for(int i=0;i<4;i++){float w=i==0?jw.x:i==1?jw.y:i==2?jw.z:jw.w;if(w>.01){int j=int((i==0?ji.x:i==1?ji.y:i==2?ji.z:ji.w)+.5)*3;vec4 a=texelFetch(uBones,ivec2(j,row),0),b=texelFetch(uBones,ivec2(j+1,row),0),c=texelFetch(uBones,ivec2(j+2,row),0);P+=w*vec3(dot(a,q),dot(b,q),dot(c,q));N+=w*vec3(dot(a.xyz,n),dot(b.xyz,n),dot(c.xyz,n));}}p=P;n=N;}`;
+void sk(inout vec3 p,inout vec3 n,int row){vec3 P=vec3(0.),N=vec3(0.);float W=0.;vec4 q=vec4(p,1.);for(int i=0;i<4;i++){float w=i==0?jw.x:i==1?jw.y:i==2?jw.z:jw.w;if(w>.01){W+=w;int j=int((i==0?ji.x:i==1?ji.y:i==2?ji.z:ji.w)+.5)*3;vec4 a=texelFetch(uBones,ivec2(j,row),0),b=texelFetch(uBones,ivec2(j+1,row),0),c=texelFetch(uBones,ivec2(j+2,row),0);P+=w*vec3(dot(a,q),dot(b,q),dot(c,q));N+=w*vec3(dot(a.xyz,n),dot(b.xyz,n),dot(c.xyz,n));}}p=P/W;n=N/W;}`;
 const FRAG = LIGHT + /* glsl */`varying vec3 vP,vN;varying vec2 vUv;varying float vA;varying vec3 vT;uniform sampler2D map,nmap;uniform float uSpec,uBake;
 void main(){vec4 t=texture2D(map,vUv);if(t.a<.42)discard;vec3 N=normalize(vN)*(gl_FrontFacing?1.:-1.),V=normalize(cameraPosition-vP);
 #ifdef NRM
