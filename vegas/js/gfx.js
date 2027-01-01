@@ -22,11 +22,28 @@ c*=uEx*uTintC;c*=1.-uVig*smoothstep(.12,.95,r2);c=mat3(.59719,.076,.0284,.35458,
 float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,uSat);
 if(uVisor>0.){vec2 v=(vUv-vec2(.5,.52))*vec2(1.,1.18);float e=pow(abs(v.x)*2.,5.)+pow(abs(v.y)*2.,3.6);float m=smoothstep(.86,1.10,e);c=mix(c,vec3(.006,.006,.008)+.03*smoothstep(1.25,.95,e)*smoothstep(.86,1.,e),m*uVisor);}
 c=clamp(c,0.,1.);c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c));c+=(h(gl_FragCoord.xy+fract(uT*7.)*97.)-.5)*.018;c=mix(c,vec3(1.),uFlash);gl_FragColor=vec4(c*(1.-uFade),1.);}`);
-    this.w = this.h = 0;
+    this.w = this.h = 0; this.errs = 0; this.r.debug.onShaderError = (gl, p, v, f) => { this.errs++; const l = String(gl.getShaderInfoLog(f) || gl.getShaderInfoLog(v) || gl.getProgramInfoLog(p)).trim().slice(0, 300); this.err = this.err || l; console.error('shader', l); };
   }
+  name() { let g = ''; try { const c = this.r.getContext(), e = c.getExtension('WEBGL_debug_renderer_info'); g = String(c.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : c.RENDERER)); } catch { } return ((/(Adreno[^,)]*\)?\s*\d+|Mali-\w+|Immortalis-\w+|Xclipse \w+|Apple [\w ]+|PowerVR[^,)]*|SwiftShader)/.exec(g) || [g])[0] || '?').slice(0, 40); }
+  get type() { return this.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType; }
+  // Draw a tiny picture with every format we rely on and read it back: some phone drivers accept a format and then draw nothing.
+  // Whatever does not really work is switched off before the game is built.
+  check() {
+    const r = this.r, o = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }), px = new Uint8Array(4), M = (u, f, b) => new THREE.ShaderMaterial({ uniforms: u, vertexShader: QV, fragmentShader: 'precision highp float;varying vec2 vUv;' + f, depthTest: false, depthWrite: false, ...(b ? { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor } : {}) });
+    const a = M({}, 'void main(){gl_FragColor=vec4(1.,.25,.5,1.);}', 1), b = M({ t: { value: null } }, 'uniform sampler2D t;void main(){gl_FragColor=vec4(texture2D(t,vUv).rgb*.25,1.);}'), cc = r.getClearColor(new THREE.Color()).getHex(), ca = r.getClearAlpha();
+    const ok = (samples, mip) => { // the same colour added twice: 2, .5, 1 in HDR
+      const t = new THREE.WebGLRenderTarget(32, 32, { type: this.type, samples, depthBuffer: !mip, generateMipmaps: !!mip, minFilter: mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter }); px.fill(0);
+      try { r.setClearColor(0, 1); r.setRenderTarget(t); r.clear(); r.autoClear = false; this.pass(a, t); this.pass(a, t); r.autoClear = true; b.uniforms.t.value = t.texture; this.pass(b, o); r.readRenderTargetPixels(o, 1, 1, 1, 1, px); } catch (e) { console.warn(e); } finally { r.autoClear = true; r.setRenderTarget(null); r.setClearColor(cc, ca); t.dispose(); }
+      return [this.hdr ? 127.5 : 63.75, 31.9, 63.75].every((v, i) => Math.abs(px[i] - v) < 6);
+    };
+    if (this.hdr && !(ok(0) && ok(0, 1))) this.hdr = false; const q = this.q; if (q.msaa && !ok(q.msaa)) q.msaa = q.msaa > 2 && ok(2) ? 2 : 0; for (const x of [o, a, b]) x.dispose(); return this;
+  }
+  // is the picture on the screen one flat colour? (only valid right after render)
+  flat() { const gl = this.r.getContext(), w = this.w, px = new Uint8Array(w * 4); let a = 999, b = 0; for (const y of [.2, .45, .7]) { gl.readPixels(0, Math.floor(this.h * y), w, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); for (let i = 0; i < px.length; i += 16) { const l = px[i] + px[i + 1] + px[i + 2]; if (l < a) a = l; if (l > b) b = l; } } return b - a < 14; }
+  plain() { this.hdr = false; this.q.msaa = 0; this.w = 0; }
   size(w, h, dpr) {
     const k = Math.min(dpr, this.q.dpr) * this.scale, W = Math.max(2, Math.round(w * k)), H = Math.max(2, Math.round(h * k)); this.css = [w, h, dpr]; if (W === this.w && H === this.h) return; this.w = W; this.h = H; this.r.setPixelRatio(1); this.r.setSize(W, H, false);
-    this.rt && this.rt.dispose(); (this.bl || []).forEach(b => b.dispose()); const type = this.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType; this.rt = new THREE.WebGLRenderTarget(W, H, { type, samples: this.q.msaa, depthBuffer: true, stencilBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false });
+    this.rt && this.rt.dispose(); (this.bl || []).forEach(b => b.dispose()); const type = this.type; this.rt = new THREE.WebGLRenderTarget(W, H, { type, samples: this.q.msaa, depthBuffer: true, stencilBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false });
     this.bl = []; let bw = W >> 1, bh = H >> 1; for (let i = 0; i < this.q.bloom; i++) { this.bl.push(new THREE.WebGLRenderTarget(Math.max(2, bw), Math.max(2, bh), { type, depthBuffer: false })); bw >>= 1; bh >>= 1; } this.up = []; this.U.uAsp.value = W / H;
   }
   // compile every material of a scene ahead of time so nothing stutters when it first appears
