@@ -1,5 +1,5 @@
 // World materials: asphalt, structures, facades, LED screens, fences, glows, sky, crowd sprites
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { G, LIGHT } from './mats.js';
 const VS = (x = '', y = '') => `precision highp float;attribute vec4 nrm,col,mat;varying vec3 vP,vN;varying vec2 vUv;varying vec4 vC,vM;${x}void main(){vec4 w=modelMatrix*vec4(position,1.);vN=mat3(modelMatrix)*nrm.xyz;vUv=uv;vC=col;vM=mat;${y}vP=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
 const FH = LIGHT + 'varying vec3 vP,vN;varying vec2 vUv;varying vec4 vC,vM;';

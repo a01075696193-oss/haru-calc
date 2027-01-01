@@ -1,5 +1,5 @@
 // HDR render target, bloom chain, filmic composite with visor / speed effects, dynamic resolution
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 const QV = 'varying vec2 vUv;void main(){vUv=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}';
 export class Gfx {
   constructor(canvas, q) {

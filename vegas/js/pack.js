@@ -1,5 +1,5 @@
 // Reader for the game's geometry files: JSON holding a description plus typed arrays as base64 text
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 const TA = { f32: Float32Array, i16: Int16Array, u16: Uint16Array, u8: Uint8Array, i8: Int8Array, u32: Uint32Array };
 export const progress = { want: 0, got: 0, cb: null };
 const tick = () => { progress.got++; progress.cb && progress.cb(progress.got / Math.max(1, progress.want)); };

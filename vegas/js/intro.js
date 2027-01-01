@@ -1,5 +1,5 @@
 // First-person arrival: SUV -> red carpet -> paddock -> garage -> helmet -> cockpit -> pit lane
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { G } from './mats.js';
 import { clips } from './people.js';
 import { loadSuv, Suv } from './suv.js';

@@ -1,5 +1,5 @@
 // Sparks, tyre smoke, carbon debris, fireworks and confetti.  Motion is integrated on the GPU.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { G, LIGHT } from './mats.js';
 const Q = [-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0];
 function pool(n, attrs) { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(Q, 3)); g.setIndex([0, 1, 2, 0, 2, 3]); const A = {}; for (const a of attrs) { A[a] = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); A[a].setUsage(THREE.DynamicDrawUsage); g.setAttribute(a, A[a]); } g.instanceCount = n; return { g, A, n, i: 0 }; }

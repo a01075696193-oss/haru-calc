@@ -1,5 +1,5 @@
 // The pit crew: eighteen people change four wheels in about two seconds while the driver watches from the cockpit
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { pbr } from './mats.js';
 import { loadPack, geom } from './pack.js';
 import { PITL } from './race.js';

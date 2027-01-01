@@ -1,5 +1,5 @@
 // Steering-wheel display: a real 2D canvas that is redrawn while driving
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 const W = 640, H = 372, F = (w, s) => `${w} ${s}px SX, "Arial Narrow", sans-serif`;
 const TY = ['#ff3344', '#ffc21a', '#f2f4f8'];
 export class LCD {

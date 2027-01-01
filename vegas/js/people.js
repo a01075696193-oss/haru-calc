@@ -1,5 +1,5 @@
 // Real-looking people: motion-captured actors with IK, look-at and faces, plus a GPU-instanced crowd
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { loadPack, loadTex, geom } from './pack.js';
 import { G, LIGHT } from './mats.js';
 const BASE = 'assets/people/';

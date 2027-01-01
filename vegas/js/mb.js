@@ -1,5 +1,5 @@
 // Growable mesh builder with frames that follow the circuit
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 export class MB {
   constructor(cap = 1024) { this.nv = 0; this.ni = 0; this.cap = cap; this.ic = cap * 2; this.p = new Float32Array(cap * 3); this.n = new Int8Array(cap * 4); this.u = new Float32Array(cap * 2); this.c = new Uint8Array(cap * 4); this.m = new Uint8Array(cap * 4); this.i = new Uint32Array(this.ic); this.b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; }
   _g() { this.cap *= 2; for (const k of ['p', 'n', 'u', 'c', 'm']) { const a = new this[k].constructor(this[k].length * 2); a.set(this[k]); this[k] = a; } }

@@ -1,5 +1,5 @@
 // Loads shared textures and assembles the circuit
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { loadTex } from './pack.js';
 import { G } from './mats.js';
 import { Track } from './track.js';

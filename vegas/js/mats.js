@@ -1,5 +1,5 @@
 // Shared lighting model.  Every surface in the game goes through shade(): baked light field + floodlights + blended env probes.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z), col = (h, k = 1) => new THREE.Color(h).multiplyScalar(k);
 const black = (() => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); t.needsUpdate = true; return t; })();
 const cube0 = (() => { const f = () => { const c = document.createElement('canvas'); c.width = c.height = 2; const x = c.getContext('2d'); x.fillStyle = '#101218'; x.fillRect(0, 0, 2, 2); return c; }; const t = new THREE.CubeTexture([f(), f(), f(), f(), f(), f()]); t.needsUpdate = true; return t; })();

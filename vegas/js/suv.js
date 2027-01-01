@@ -1,5 +1,5 @@
 // The black SUV that brings the driver to the circuit: baked cabin with passing street light, opening door, outside body
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { loadPack, geom } from './pack.js';
 import { G, LIGHT, pbr } from './mats.js';
 import { shadowMat } from './car.js';

@@ -1,5 +1,5 @@
 // The HARU garage: baked interior, indoor light volume, glossy floor with a live reflection, pit equipment
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { loadPack, loadTex, geom } from './pack.js';
 import { G, LIGHT, pbr } from './mats.js';
 export const GAR = { x: -30.3, z: 8, car: { x: -29.7, z: 8, yaw: -Math.PI / 2 }, door: { x: -37.9, z: 4.5 }, lo: [-37.9, 0, 2], hi: [-22.5, 4.2, 14], probe: [-30.6, 1.75, 8.2] };

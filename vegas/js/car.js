@@ -1,5 +1,5 @@
 // The player's car (cockpit, steering wheel, hands, mirrors) and the instanced rival field
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { loadPack, loadTex, geom } from './pack.js';
 import { G, LIGHT, pbr } from './mats.js';
 import { LCD } from './lcd.js';

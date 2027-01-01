@@ -1,5 +1,5 @@
 // Boot, state machine, first-person camera, frame loop
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { Gfx } from './gfx.js';
 import { G } from './mats.js';
 import { setup } from './setup.js';
@@ -56,7 +56,7 @@ function newRace() { R = new Race(T, { laps: opt.laps, assist: opt.assist, autoB
 let st = {};
 function title() { mode = 'title'; snd.stopAll(); snd.scene('title'); hud.show(false); hud.act(null); hud.skip(false); inp.drive = false; if (mods.title) mods.title.enter(); hud.title(m => { snd.unlock(); goFull(); if (m === 'set') { hud.close(); hud.settings(opt, () => { save(); applyOpt(); title(); }, k => { applyOpt(); if (k === 'quality') retier(); }); return; } hud.close(); if (mods.title) mods.title.leave(); if (m === 'full' && mods.intro) intro(); else quick(); }); }
 function goFull() { try { const e = document.documentElement; if (!document.fullscreenElement && e.requestFullscreen && /Android/i.test(navigator.userAgent)) e.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { })).catch(() => { }); } catch { } }
-function retier() { const t = opt.quality === 'auto' ? autoTier() : opt.quality; Object.assign(Q, { dpr: TIER[t].dpr, bloom: TIER[t].bloom, far: TIER[t].far, mir: TIER[t].mir, near: TIER[t].near }); gfx.w = 0; Object.assign(dyn, { k: 1, cap: 1, from: null, hold: 0, a: 16.7, cool: 90 }); gfx.scale = 1; layout(); }
+function retier() { const t = opt.quality === 'auto' ? autoTier() : opt.quality; Object.assign(Q, { dpr: TIER[t].dpr, bloom: TIER[t].bloom, far: TIER[t].far, mir: TIER[t].mir, near: TIER[t].near }); gfx.w = 0; Object.assign(dyn, { k: 1, cap: 1, st: 0, from: null, hold: 0, a: 16.7, cool: 90 }); gfx.scale = 1; layout(); }
 function intro() { mode = 'intro'; hud.fade(1, .35); newRace(); setTimeout(async () => { try { await mods.intro.start(() => grid(true)); } catch (e) { console.error(e); grid(true); } hud.fade(0, .9); }, 420); }
 function quick() { hud.close(); hud.fade(1, .3); setTimeout(() => { mods.intro && mods.intro.rest(); newRace(); grid(); hud.fade(0, .7); }, 340); }
 function grid(keep) { if (!R || R.state !== 'grid') newRace(); mode = 'race'; paused = false; inp.reset(); inp.drive = true; hud.show(true); hud.act(null); hud.act2(null); hud.skip(false); hud.goBtn(false); for (const k of ['ers', 'brk', 'pit']) hud.$[k].classList.remove('hide'); hud.loc('LAS VEGAS NIGHT', `${R.laps}랩 · ${R.me.pos}번 그리드 출발`, 3.4); st.phase = 'grid'; st.pt = 0; car.lcd.mode = 'run'; car.root.visible = true; snd.scene('race'); mods.pit && mods.pit.load().catch(e => console.error(e)); }
@@ -138,11 +138,19 @@ function fieldFx(dt) {
 }
 // ---- frame ---------------------------------------------------------------------------------------------
 const dyn = { k: 1, a: 16.7, n: 0, cool: 90, cap: 1 };
-function adapt(ms) { // lower the resolution only while it really helps; a phone in power saving runs at 30 fps whatever we draw
-  if (qs.has('fix')) return; dyn.a += (Math.min(ms, 80) - dyn.a) * .05; if (dyn.cool-- > 0) return; let k = dyn.k;
-  if (dyn.a > 21.5) { if (dyn.hold > now) { dyn.cool = 30; return; } const f = dyn.from || (dyn.from = [k, dyn.a]); if (k > .501) { dyn.cap = Math.min(dyn.cap, Math.max(.5, k - .05)); k = Math.max(.5, k - (dyn.a > 30 ? .14 : .08)); } else if (dyn.a > f[1] * .88) { k = dyn.cap = f[0]; dyn.from = null; dyn.hw = (dyn.hw || 60) * 3; dyn.hold = now + dyn.hw; } }
-  else { dyn.from = null; if (dyn.a < 17.4 && k < dyn.cap - .001) k = Math.min(dyn.cap, k + .04); }
-  if (k !== dyn.k) { const was = dyn.a; dyn.k = k; gfx.scale = k; layout(); dyn.cool = was > 30 ? 60 : 110; dyn.a = dyn.hold > now ? was : Math.min(was, 20); } else dyn.cool = 30; }
+// keep the picture sharp but the frame rate first: lower the resolution only while it really helps (a phone in power saving
+// runs at 30 fps whatever we draw), then smoothing and distance
+const kmin = () => Math.max(.5, Math.min(1, .75 / Math.min(Q.dpr, devicePixelRatio || 1)));
+function adapt(ms) {
+  if (qs.has('fix')) return; dyn.a += (Math.min(ms, 80) - dyn.a) * .05; if (dyn.cool-- > 0) return; let k = dyn.k; const lo = kmin(), was = dyn.a;
+  if (was > 21.5) {
+    if (dyn.hold > now) { dyn.cool = 30; return; } const f = dyn.from || (dyn.from = [k, was]);
+    if (k > lo + .001) { dyn.cap = Math.min(dyn.cap, Math.max(lo, k - .05)); k = Math.max(lo, k - (was > 30 ? .14 : .08)); }
+    else if (!dyn.st && f[0] > k && was > f[1] * .88) { k = dyn.cap = f[0]; dyn.from = null; dyn.hw = (dyn.hw || 60) * 3; dyn.hold = now + dyn.hw; }
+    else { dyn.st = (dyn.st || 0) + 1; if (dyn.st === 1 && Q.msaa > 2) { Q.msaa = 2; gfx.w = 0; layout(); } else if (dyn.st === 2) for (const n of ['bloom', 'far', 'mir', 'near']) Q[n] = TIER.low[n]; dyn.cool = dyn.st > 2 ? 400 : 110; dyn.a = 20; return; }
+  } else { dyn.from = null; if (was < 17.4 && k < dyn.cap - .001) k = Math.min(dyn.cap, k + .04); }
+  if (k !== dyn.k) { dyn.k = k; gfx.scale = k; layout(); dyn.cool = was > 30 ? 60 : 110; dyn.a = dyn.hold > now ? was : Math.min(was, 20); } else dyn.cool = 30;
+}
 function draw() {
   const m = R.me, p = cam.position; G.uTime.value = now; gfx.U.uT.value = now % 61; if (!(mode === 'intro' && mods.intro && mods.intro.light(W))) { W.setProbe(m.s); W.nearLamps(m.s, p.x, p.z); } RU.uCamT.value.set(m.s, m.d, p.y, 0); if (mode === 'intro') { const q = T.project(p.x, p.z, 0, 220); RU.uCamT.value.set(q.s, q.d, p.y, 0); } W.sky.position.copy(p); gar.on(p); riv.update(mode === 'intro' && !game.showField ? [] : R.cars.filter(c => !c.me), p, Q.near); fx.flush(); W.cull(p); for (const k in mods) mods[k].cull && mods[k].cull(p); if (mode === 'race' || mode === 'done' || mode === 'title') mirror(m); if (free) freeCam(); if (gar.U && G.uR0.value.w) gar.reflect(gfx.r, cam); gfx.render(scene, cam);
 }

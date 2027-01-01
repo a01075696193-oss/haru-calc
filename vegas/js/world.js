@@ -1,5 +1,5 @@
 // Builds the whole night circuit: roads, barriers, lights, stands, hotels and the light field they cast
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { G } from './mats.js';
 import { MB, Frame, hex, rng } from './mb.js';
 import * as WM from './wmats.js';

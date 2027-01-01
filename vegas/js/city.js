@@ -1,5 +1,5 @@
 // The Strip: original resort towers, LED moon jar, giant wheel, fountains, marquees and skyline
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { G, LIGHT } from './mats.js';
 import { MB, Frame, hex } from './mb.js';
 const M0 = [.7, 0, 0], MM = [.35, .55, 0], TAU = Math.PI * 2;
