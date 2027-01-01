@@ -13,17 +13,19 @@ function unpack([type, n, st, fl, s]) {
   if (fl & 1) for (let i = st; i < n; i++) u[i] += u[i - st];
   return new T(u.buffer);
 }
+// phones lose the network for a moment all the time: try a few times before giving up
+const wait = ms => new Promise(ok => setTimeout(ok, ms));
+export async function grab(url, as = 'json') { for (let i = 0; ; i++) { try { const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status); return await r[as](); } catch (e) { if (i > 3) throw e; await wait(400 * 2 ** i); } } }
 export async function loadPack(url) {
-  progress.want++; const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status);
-  const j = await r.json(), c = j.c.map(unpack); tick(); return { meta: j.m, arr: q => c[q[1]] };
+  progress.want++; const j = await grab(url), c = j.c.map(unpack); tick(); return { meta: j.m, arr: q => c[q[1]] };
 }
 export function loadTex(url, { srgb = true, repeat = false, aniso = 4, flip = false, mip = true } = {}) {
   progress.want++;
   return new Promise((ok, no) => {
-    const im = new Image(); im.onload = () => {
+    let tries = 0; const im = new Image(); if (location.protocol !== 'file:') im.crossOrigin = 'anonymous'; im.onload = () => {
       const t = new THREE.Texture(im); t.flipY = flip; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = aniso; t.generateMipmaps = mip; t.minFilter = mip ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
       if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; tick(); ok(t);
-    }; im.onerror = () => no(new Error('image ' + url)); im.src = url;
+    }; im.onerror = () => { if (++tries > 4) no(new Error('image ' + url)); else setTimeout(() => { im.src = ''; im.src = url; }, 300 * 2 ** tries); }; im.src = url;
   });
 }
 // geometry from a mesh record; positions are expanded to floats, everything else stays quantised

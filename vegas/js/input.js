@@ -2,7 +2,7 @@
 export class Input {
   constructor(root) {
     this.root = root; this.rot = false; this.steer = 0; this.raw = 0; this.sens = 1; this.mode = 'drag'; this.p = new Map(); this.keys = {}; this.btn = {}; this.lookX = 0; this.lookY = 0; this.enabled = true; this.onTap = null; const f = (t, h, o) => root.addEventListener(t, h, { passive: false, ...o });
-    f('pointerdown', e => this.down(e)); f('pointermove', e => this.move(e)); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) f(t, e => this.up(e)); for (const t of ['touchstart', 'touchmove', 'contextmenu', 'gesturestart', 'dblclick', 'selectstart', 'dragstart']) f(t, e => { if (!e.target.closest || !e.target.closest('.scroll,input')) e.preventDefault(); });
+    f('pointerdown', e => this.down(e)); f('pointermove', e => this.move(e)); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) f(t, e => this.up(e)); for (const t of ['touchstart', 'touchmove', 'contextmenu', 'gesturestart', 'dblclick', 'selectstart', 'dragstart']) f(t, e => { if (!e.target.closest || !e.target.closest('.scroll,input,claude-share')) e.preventDefault(); });
     addEventListener('keydown', e => { this.keys[e.code] = 1; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); if (!e.repeat) this.key && this.key(e.code); }); addEventListener('keyup', e => { this.keys[e.code] = 0; }); addEventListener('blur', () => { this.keys = {}; this.reset(); });
   }
   local(e) { return this.rot ? [e.clientY, innerWidth - e.clientX] : [e.clientX, e.clientY]; }

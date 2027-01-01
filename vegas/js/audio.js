@@ -15,12 +15,13 @@ const SCN = {
 // name -> [variants, level, bus, pitch spread]
 const FX = { dooropen: [0, .9, 'fx', .02], step: [6, .30, 'fx', .07], roar: [3, .85, 'ext', .04], flash: [3, .26, 'ext', .12], slap: [0, .62, 'fx', .08], cloth: [4, .50, 'fx', .06], helmet: [0, .95, 'fx', 0], visor: [0, .85, 'fx', .02], stepon: [0, .75, 'fx', .04], seat: [0, .85, 'fx', .03], belt: [0, .75, 'fx', .03], belt2: [0, .70, 'fx', .03], lock: [0, .95, 'fx', 0], boot: [0, .34, 'fx', 0], starter: [0, .55, 'ext', 0], fire: [0, .95, 'eng', .02], blanket: [0, .70, 'ext', .04], lift: [0, .95, 'fx', .03], launch: [0, .42, 'eng', .03], beep: [0, .50, 'ui', 0], go: [0, .55, 'ui', 0], up: [0, .42, 'eng', .05], down: [2, .46, 'eng', .06], ersOn: [0, .42, 'eng', .02], ersOff: [0, .26, 'eng', .02], click: [0, .55, 'ui', .03], stop: [0, .70, 'fx', .03], gunOff: [0, .62, 'ext', .03], gunOn: [0, .62, 'ext', .03], jack: [0, .80, 'ext', .04], drop: [0, .95, 'fx', .02], heart: [0, .9, 'ui', .02], rad0: [0, .30, 'voice', 0], rad1: [0, .24, 'voice', 0], whoosh: [0, .5, 'ext', .08], breath: [2, .5, 'ui', .05] };
 const LP = ['a', 'b', 'c', 'd', 'e'];
+import { grab } from './pack.js';
 export class Snd {
   constructor() { this.ok = false; this.v = { vol: .9, voice: 1, music: 1, crowd: 0 }; this.sc = 'title'; this.bf = {}; this.beds = {}; this.cheer = 0; this.boost = 0; this.ld = 0; this.rv = []; this.t0 = 0; this.air = 0; this.hb = 0; this.until = 0; this.vc = {}; }
   // ---- loading ---------------------------------------------------------------------------------
   async load() {
     try { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; this.init(new C({ latencyHint: 'interactive' })); } catch { return; }
-    const ix = this.ix = await (await fetch(B + 'index.json')).json(), get = async f => (await fetch(B + f)).arrayBuffer(); const [e, f, b, v] = await Promise.all([get('engine.wav'), get('fx.mp3'), get('beds.mp3'), get('voice.mp3')]); this.raw = { voice: v }; this.pcm(e); this.ok = true;
+    const ix = this.ix = await grab(B + 'index.json'), get = f => grab(B + f, 'arrayBuffer'); const [e, f, b, v] = await Promise.all([get('engine.wav'), get('fx.mp3'), get('beds.mp3'), get('voice.mp3')]); this.raw = { voice: v }; this.pcm(e); this.ok = true;
     const one = (buf, q) => this.decode(buf.slice(q[0], q[0] + q[1])); const jobs = [...Object.entries(ix.fx).map(([k, q]) => async () => { this.bf[k] = await one(f, q); }), ...Object.entries(ix.bed).map(([k, q]) => async () => { this.bf['bed_' + k] = await one(b, q); })];
     await Promise.all([0, 1, 2, 3].map(async () => { for (let j; (j = jobs.shift());) try { await j(); } catch (x) { console.warn('sound', x); } })); get('music.mp3').then(m => this.decode(m)).then(m => { this.bf.bed_theme = m; this.scene(this.sc); }).catch(() => { }); this.scene(this.sc);
   }
