@@ -48,7 +48,7 @@ export default async function pit(game) {
     a.x = BX + x + s_(s) * .55 * out; a.z = BZ + z; a.yaw = yaw;
   } const s_ = s => s || 0;
   const hm = new THREE.Matrix4(); function heads() { hel.count = vis.count = crew.length; crew.forEach((c, i) => { c.a.head(hm, .090, .072, 1.075); hel.setMatrixAt(i, hm); vis.setMatrixAt(i, hm); }); hel.instanceMatrix.needsUpdate = vis.instanceMatrix.needsUpdate = true; hel.visible = vis.visible = crew.length > 0; }
-  const prep = () => loading || (loading = ps.load(['crew'])), api = { crew: () => crew, WH, sig };
+  const prep = () => loading || (loading = ps.load(['crew']).then(() => game.gfx.warm(game.scene, game.cam)).then(() => { const K = ps.kinds.crew; return game.gfx.upload([K.map, K.nmap]); })), api = { crew: () => crew, WH, sig };
   api.load = prep; api.call = c => { comp = c; prep().then(() => { const m = game.R.me; if (m.pit !== 1 || phase !== 'off') return; cast(); phase = 'wait'; t = 0; root.visible = true; light(0); tyN.set(comp, 0, 0, 0); }); };
   api.ready = () => { if (phase === 'off') api.call(game.R.me.pitComp); const go = () => { if (phase !== 'wait') return setTimeout(go, 60); phase = 'ready'; t = 0; crew.forEach(c => { if (c.clip === CAR) c.a.play('crouchin', .25, .7, 2.0); else c.a.play(c.clip, .4); }); }; go(); };
   api.go = l => { if (!crew.length) { cast(); root.visible = true; } len = l; phase = 'go'; t = 0; slow = Math.random() * 4 | 0; const k = clamp((len - .62) / 1.45, .95, 1.5); tm = WH.map(w => plan(w, k)); const m = game.R.me; tyO.set(m.comp, 0, m.wear, 0); tyN.set(m.pitComp, 0, 0, 0); crew.forEach(c => c.a.play(c.clip, .2)); snd.play('jack'); };

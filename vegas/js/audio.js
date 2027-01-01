@@ -36,6 +36,7 @@ export class Snd {
     const n = cx.createBuffer(1, cx.sampleRate * 2.7 | 0, cx.sampleRate), c = n.getChannelData(0); for (let i = 0; i < c.length; i++) c[i] = Math.random() * 2 - 1; this.noise = n;
   }
   room(t, lo, hi, pre = .004) { const cx = this.cx, r = cx.sampleRate, b = cx.createBuffer(2, r * (t + pre) | 0, r), p = pre * r | 0; for (let k = 0; k < 2; k++) { const d = b.getChannelData(k); let a = 0, h = 0; const ka = 1 - Math.exp(-2 * PI * hi / r), kh = 1 - Math.exp(-2 * PI * lo / r); for (let i = p; i < d.length; i++) { a += ((Math.random() * 2 - 1) * Math.exp(-(i - p) / r / t * 5.5) - a) * ka; h += (a - h) * kh; d[i] = a - h; } } return b; }
+  wake() { if (!this.live) this.unlock(); else if (this.cx && this.cx.state !== 'running') this.cx.resume().catch(() => { }); } // phones may silence us after a call or a locked screen
   unlock() { const c = this.cx; if (!c) return; try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { } if (c.state !== 'running' && c.resume) c.resume().catch(() => { }); this.live = true; if (!this.kick) { this.kick = 1; const s = c.createBufferSource(); s.buffer = c.createBuffer(1, 64, 22050); s.connect(c.destination); s.start(); } this.scene(this.sc); }
   get now() { return this.cx.currentTime; }
   suspend(on) { const c = this.cx; if (!c) return; (on ? c.suspend() : this.live ? c.resume() : Promise.resolve()).catch(() => { }); }

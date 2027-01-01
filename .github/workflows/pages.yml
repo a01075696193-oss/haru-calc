@@ -52,6 +52,7 @@ jobs:
             favicon.ico \
             favicon.svg \
             hoops \
+            vegas \
             _site/
           rm -rf _site/hoops/tools _site/hoops/assets/meshy_output
 

@@ -29,6 +29,9 @@ c=clamp(c,0.,1.);c=mix(c*12.92,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,st
     this.rt && this.rt.dispose(); (this.bl || []).forEach(b => b.dispose()); const type = this.hdr ? THREE.HalfFloatType : THREE.UnsignedByteType; this.rt = new THREE.WebGLRenderTarget(W, H, { type, samples: this.q.msaa, depthBuffer: true, stencilBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false });
     this.bl = []; let bw = W >> 1, bh = H >> 1; for (let i = 0; i < this.q.bloom; i++) { this.bl.push(new THREE.WebGLRenderTarget(Math.max(2, bw), Math.max(2, bh), { type, depthBuffer: false })); bw >>= 1; bh >>= 1; } this.up = []; this.U.uAsp.value = W / H;
   }
+  // compile every material of a scene ahead of time so nothing stutters when it first appears
+  async warm(scene, cam) { const r = this.r; r.setRenderTarget(this.rt); let p; try { p = r.compileAsync(scene, cam); } finally { r.setRenderTarget(null); } await Promise.race([p, new Promise(ok => setTimeout(ok, 9000))]); }
+  async upload(list) { for (const t of list) { if (!t || !t.image) continue; this.r.initTexture(t); await new Promise(ok => setTimeout(ok, 24)); } }
   pass(m, rt) { this.quad.material = m; this.r.setRenderTarget(rt); this.r.render(this.qs, this.cam); }
   render(scene, cam) {
     const r = this.r; r.info.reset(); r.setRenderTarget(this.rt); r.autoClear = true; r.render(scene, cam); r.autoClear = false; let src = this.rt.texture, sw = this.w, sh = this.h; const B = this.bl;
