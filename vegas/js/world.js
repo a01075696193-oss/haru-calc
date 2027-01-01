@@ -63,7 +63,7 @@ export class World {
     }
   }
   // tiered stand along the circuit; people are added to the sprite crowd
-  stand(s0, s1, sd, o = {}) {
+  stand(s0, s1, sd, o = {}) { (this.stList ||= []).push([(s0 + s1) / 2, (s1 - s0) / 2, sd, o.rows || 10]);
     const T = this.T, rows = o.rows || 10, rise = .44, dep = .82, y0 = o.y || 1.5, d0 = o.d || 0, seg = 6, R = this.rnd, fill = o.fill ?? .84, n = Math.max(1, Math.round((s1 - s0) / seg)), up = [0, 1, 0]; const seat = o.col || hex('#23262f');
     const D = s => { const i = Math.floor(T.wrap(s) / T.h) % T.n; return (sd < 0 ? T.wl[i] : T.wr[i]) + 2.6 + d0; }; let dm = 0; for (let s = s0; s <= s1; s += 6) dm = Math.max(dm, D(s)); const mid = this.F((s0 + s1) / 2, sd * (dm + rows * dep / 2)); this.mark(mid.x, mid.z, 4); const top = y0 + rows * rise;
     for (let k = 0; k < n; k++) { const a = s0 + (s1 - s0) * k / n, b = s0 + (s1 - s0) * (k + 1) / n, f = this.F(a), g = this.F(b), B = this.B('stat', f.x, f.z), inn = f.d(0, -sd), out = f.d(0, sd), P = (F, d, y) => F.p(0, sd * d, y); this.mark(f.x + out[0] * (dm + 4), f.z + out[2] * (dm + 4), rows * dep / 2 + 2);

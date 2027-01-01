@@ -9,7 +9,7 @@ void main(){vec3 N=normalize(vN)*(gl_FrontFacing?1.:-1.),V=normalize(cameraPosit
 if(det==12.){em=texture2D(map,vUv).rgb*.85;alb=vec3(.01);}else if(det==14.){em=alb*vC.a*2.6;alb*=.2;}
 float y=vO.z+uSw,b=mod(y,20.)-10.;float sw=exp(-b*b*1.1)*smoothstep(.0,.25,vis);vec3 L=vL.rgb*vL.rgb*4.*(uLit*.9)+vec3(.040,.038,.046)+vis*(uOut*.55+vec3(1.,.90,.76)*sw*2.1*step(.001,uSw)+uDoor*vec3(.55,.5,.5));
 float nv=clamp(dot(N,V),.02,1.);vec3 R=reflect(-V,N),F0=mix(vec3(.04),alb,me);vec2 k=ab(ro,nv);float so=clamp(vis*1.3+.10,0.,1.);vec3 e=env(R,ro*uEnvLod)*so*.8+vL.rgb*vL.rgb*.9*uLit;vec3 c=alb*(1.-me)*L+e*(F0*k.x+k.y);if(coat>0.){float f=(.04+.96*pow(1.-nv,5.))*coat;c=c*(1.-f)+(env(R,.4)*so*.8+vL.rgb*vL.rgb*uLit)*f;}gl_FragColor=vec4(c+em,1.);}`;
-export async function loadSuv() { return loadPack('assets/suv.pak'); }
+export async function loadSuv() { return loadPack('assets/suv.json'); }
 export class Suv {
   constructor(p, map, scene) {
     const M = p.meta, g = this.root = new THREE.Group(); scene.add(g); this.U = { ...G, map: { value: map }, uSw: { value: 0 }, uLit: { value: 1.7 }, uDoor: { value: 0 }, uOut: { value: new THREE.Vector3(.30, .28, .34) } }; const m = this.m = new THREE.ShaderMaterial({ uniforms: this.U, defines: { ENV2: 1 }, side: THREE.DoubleSide, vertexShader: VERT, fragmentShader: FRAG });

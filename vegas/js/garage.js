@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { loadPack, loadTex, geom } from './pack.js';
 import { G, LIGHT, pbr } from './mats.js';
 export const GAR = { x: -30.3, z: 8, car: { x: -29.7, z: 8, yaw: -Math.PI / 2 }, door: { x: -37.9, z: 4.5 }, lo: [-37.9, 0, 2], hi: [-22.5, 4.2, 14], probe: [-30.6, 1.75, 8.2] };
-export async function loadGarage() { const [p, tex] = await Promise.all([loadPack('assets/garage.pak'), loadTex('assets/tex/garage.webp', { aniso: 8 })]); return { p, tex }; }
+export async function loadGarage() { const [p, tex] = await Promise.all([loadPack('assets/garage.json'), loadTex('assets/tex/garage.webp', { aniso: 8 })]); return { p, tex }; }
 const VERT = /* glsl */`precision highp float;attribute vec4 nrm,col,mat,li;varying vec3 vP,vN,vL;varying vec2 vUv;varying vec4 vC,vM,vR;uniform mat4 uRM;
 void main(){vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;vN=mat3(modelMatrix)*nrm.xyz;vUv=uv;vC=col;vM=mat;
 #ifdef BAKED

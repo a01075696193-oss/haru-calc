@@ -1,13 +1,21 @@
-// Reader for the game's own geometry containers ("HGP1": JSON header + typed arrays)
+// Reader for the game's geometry files: JSON holding a description plus typed arrays as base64 text
 import * as THREE from 'three';
 const TA = { f32: Float32Array, i16: Int16Array, u16: Uint16Array, u8: Uint8Array, i8: Int8Array, u32: Uint32Array };
 export const progress = { want: 0, got: 0, cb: null };
 const tick = () => { progress.got++; progress.cb && progress.cb(progress.got / Math.max(1, progress.want)); };
+// base64 text -> bytes, then undo the filters that made the numbers compress well (see tools/pak2json.py)
+const B6 = new Uint8Array(128); [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'].forEach((c, i) => B6[c.charCodeAt(0)] = i);
+function unpack([type, n, st, fl, s]) {
+  const T = TA[type], w = T.BYTES_PER_ELEMENT, U = w === 1 ? Uint8Array : w === 2 ? Uint16Array : Uint32Array; let b = new Uint8Array(n * w);
+  for (let i = 0, p = 0; i < s.length; i += 4) { const v = B6[s.charCodeAt(i)] << 18 | B6[s.charCodeAt(i + 1)] << 12 | B6[s.charCodeAt(i + 2)] << 6 | B6[s.charCodeAt(i + 3)]; b[p++] = v >> 16; b[p++] = v >> 8; b[p++] = v; }
+  if (fl & 2 && w > 1) { const q = new Uint8Array(n * w); for (let k = 0; k < w; k++) for (let i = 0, o = k * n; i < n; i++) q[i * w + k] = b[o + i]; b = q; }
+  let u = new U(b.buffer); if (fl & 4 && st > 1) { const q = new U(n), m = n / st; for (let k = 0; k < st; k++) for (let i = 0, o = k * m; i < m; i++) q[i * st + k] = u[o + i]; u = q; }
+  if (fl & 1) for (let i = st; i < n; i++) u[i] += u[i - st];
+  return new T(u.buffer);
+}
 export async function loadPack(url) {
   progress.want++; const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status);
-  const buf = await r.arrayBuffer(), dv = new DataView(buf); if (dv.getUint32(0, true) !== 0x31504748) throw new Error('bad pack ' + url);
-  const n = dv.getUint32(4, true), meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n))), base = 8 + n; tick();
-  return { meta, arr: q => new TA[q[0]](buf, base + q[1], q[2]) };
+  const j = await r.json(), c = j.c.map(unpack); tick(); return { meta: j.m, arr: q => c[q[1]] };
 }
 export function loadTex(url, { srgb = true, repeat = false, aniso = 4, flip = false, mip = true } = {}) {
   progress.want++;
