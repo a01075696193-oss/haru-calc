@@ -4,10 +4,11 @@ import { G } from './mats.js';
 import { MB, Frame, hex, rng } from './mb.js';
 import * as WM from './wmats.js';
 import { buildCity } from './city.js';
+import { buildPits } from './pits.js';
 export const PIT = { in0: -300, in1: -206, out0: 128, out1: 222, fast: -13.4, box: -18.5, front: -22.4, wall: -9.0, s: -8, lim0: -200, lim1: 124, v: 80 / 3.6 };
 const SM = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 export const pitD = s => s < PIT.in1 ? -4.6 + (PIT.fast + 4.6) * SM(PIT.in0, PIT.in1, s) : s > PIT.out0 ? PIT.fast + (-4.6 - PIT.fast) * SM(PIT.out0, PIT.out1, s) : PIT.fast;
-const CELL = 230, FAR = { stat: 620, fence: 330, ads: 520, road: 1500, kerb: 420, facade: 1e9, led: 1500, sign: 900, crowd: 460, palm: 430, water: 900 };
+const CELL = 230, FAR = { stat: 620, fence: 330, ads: 520, road: 1500, kerb: 420, facade: 1e9, led: 1500, sign: 900, crowd: 460, palm: 430, water: 900, pit: 420 };
 const C = { conc: hex('#8d9096'), conc2: hex('#6d7077'), dark: hex('#17181d'), steel: hex('#9aa0a8'), white: hex('#e8eaee'), mag: hex('#ff1a68'), black: hex('#0b0c0f') }, M0 = [.7, 0, 0], MM = [.35, .55, 0];
 export class World {
   constructor(track, T, scene, q) { this.T = track; this.tex = T; this.scene = scene; this.q = q; this.mb = {}; this.lamps = []; this.splats = []; this.glows = []; this.people = []; this.palms = []; this.objs = []; this.rnd = rng(20261121); this.anim = []; this.occ = new Set(); this.root = new THREE.Group(); scene.add(this.root); }
@@ -22,7 +23,7 @@ export class World {
   free(cx, cz, w, d, yaw, mark) { const c = Math.cos(yaw), s = Math.sin(yaw), L = []; for (let a = -w / 2; a <= w / 2 + .1; a += Math.min(7, w / 2)) for (let b = -d / 2; b <= d / 2 + .1; b += Math.min(7, d / 2)) { const k = Math.floor((cx + a * c - b * s) / 8) * 4096 + Math.floor((cz + a * s + b * c) / 8); if (this.occ.has(k)) return false; L.push(k); } if (mark) L.forEach(k => this.occ.add(k)); return true; }
   async build(step) {
     const T = this.T, n = T.n; for (let i = 0; i < n; i += 2) { const e = Math.max(T.wl[i], T.wr[i]); this.mark(T.x[i], T.z[i], e + 5); } this.markRect(-112, -120, 12, 150); this.markRect(-108, -330, -84, 470); this.markRect(10, -250, 44, 300);
-    this.road(); await step(.15); this.kerbs(); this.barriers(); await step(.3); this.lights(); this.stands(); this.gantries(); await step(.45); this.pitlane(); buildCity(this); await step(.7); this.finish(); this.bakeField(); await step(.8);
+    this.road(); await step(.15); this.kerbs(); this.barriers(); await step(.3); this.lights(); this.stands(); this.gantries(); await step(.45); this.pitlane(); buildCity(this); buildPits(this); await step(.7); this.finish(); this.bakeField(); await step(.8);
   }
   road() {
     const T = this.T, n = T.n, H = 7; let i = 0; const A = new THREE.Vector3(); const row = i => { const j = i % n, s = i * T.h, l = T.wl[j], r = T.wr[j]; return [s, j, [-l - .4, -H, -3.6, 0, 3.6, H, r + .4]]; };
@@ -34,7 +35,7 @@ export class World {
     const S = []; for (let s = PIT.in0; s <= PIT.out1; s += 4) S.push(s); for (let k = 0; k < S.length - 1; k++) { const s = S[k], s2 = S[k + 1], w = t => { const d = pitD(t), inn = SM(PIT.in1, PIT.in1 + 26, t) * (1 - SM(PIT.out0 - 26, PIT.out0, t)); return [d - 2.6 - inn * (6.6), d + 2.4 + inn * 1.2]; }, a = w(s), b = w(s2), f = this.F(s), f2 = this.F(s2), B = this.B('road', f.x, f.z), c = [0, 0, (s >= -98 && s < 66) ? 1 : 0, 1 / 255], y = .008; const L = q => [q[0], q[1]]; B.q(f.p(0, a[0], y), f.p(0, a[1], y), f2.p(0, b[1], y), f2.p(0, b[0], y), c, null, [s, a[0], s, a[1], s2, b[1], s2, b[0]], [0, 1, 0]); }
     // paddock floor, carpet and the arrival boulevard
     const pf = (x0, z0, x1, z1, k, y, swap) => { for (let x = x0; x < x1; x += 40) for (let z = z0; z < z1; z += 40) { const X = Math.min(x1, x + 40), Z = Math.min(z1, z + 40); this.B('road', x + 1, z + 1).q([x, y, z], [X, y, z], [X, y, Z], [x, y, Z], [0, 0, 0, k / 255], null, swap ? [z, x - swap, z, X - swap, Z, X - swap, Z, x - swap] : [x, z - 8, X, z - 8, X, Z - 8, x, Z - 8], [0, 1, 0]); } };
-    pf(-88, -86, -21.5, 118, 2, .004); pf(-86, 6.2, -38.2, 9.8, 3, .016); pf(-102.6, -330, -89.4, 470, 4, .002, -96);
+    pf(-88, -86, -37.9, 118, 2, .004); pf(-38, -86, -21.5, -68, 2, .004); pf(-38, 100, -21.5, 118, 2, .004); pf(-86, 6.2, -38.2, 9.8, 3, .016); pf(-102.6, -330, -89.4, 470, 4, .002, -96);
   }
   kerbs() {
     const T = this.T, add = (s0, s1, sd, wide = 1.15) => { const L = 1.25; for (let s = s0, k = 0; s < s1; s += L, k++) { const t = Math.min(1, Math.min(s - s0, s1 - s) / 5), w = wide * (.35 + .65 * t), c = k & 1 ? hex('#e9e9ea') : hex('#d3101c'), f = this.F(s), g = this.F(s + L), b = this.B('kerb', f.x, f.z), a = 6.92 * sd, m = (6.92 + w * .55) * sd, o = (6.92 + w) * sd, h = .052 * t; const up = [0, 1, 0]; b.q(f.p(0, a, .006), f.p(0, m, h), g.p(0, m, h * .8), g.p(0, a, .006), c, [.55, 0, 0], null, up); b.q(f.p(0, m, h), f.p(0, o, h * .7), g.p(0, o, h * .7), g.p(0, m, h * .8), c, [.55, 0, 0], null, up); } };
@@ -101,7 +102,7 @@ export class World {
   }
   palm(x, z, h = 8, c = 0, y = 0) { this.palms.push([x, z, h, this.rnd() * 6.28, c, y]); }
   finish() {
-    const X = this.tex, m = { road: WM.roadMat(X), stat: WM.statMat(), kerb: null, ads: WM.adMat(X.ads), led: WM.adMat(X.screens, true), facade: WM.facadeMat(), fence: WM.fenceMat(), sign: this.signMat, water: WM.waterMat() }; m.kerb = m.stat; this.m = m; let nv = 0, nt = 0;
+    const X = this.tex, m = { road: WM.roadMat(X), stat: WM.statMat(), kerb: null, ads: WM.adMat(X.ads), led: WM.adMat(X.screens, true), facade: WM.facadeMat(), fence: WM.fenceMat(), sign: this.signMat, water: WM.waterMat(), pit: WM.pitMat(X.pits) }; m.kerb = m.stat; this.m = m; let nv = 0, nt = 0;
     for (const k in this.mb) { const [kind] = k.split(':'), b = this.mb[k]; if (!b.ni) continue; const o = new THREE.Mesh(b.geo(), m[kind]); o.matrixAutoUpdate = false; o.kind = kind; o.far = FAR[kind] || 900; if (kind === 'fence') o.renderOrder = 5; if (kind === 'road') o.renderOrder = -1; this.root.add(o); this.objs.push(o); nv += b.nv; nt += b.ni / 3; } this.stats = { nv, nt, objs: this.objs.length }; this.mb = {};
     // palms, one instanced batch per cell
     const pg = palmGeo(), cells = {}; for (const p of this.palms) (cells[this.key(p[0], p[1])] ||= []).push(p); const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0); for (const k in cells) { const L = cells[k], o = new THREE.InstancedMesh(pg, this.palmMat || (this.palmMat = palmMat()), L.length); L.forEach((p, i) => { Q.setFromAxisAngle(Y, p[3]); M.compose(P.set(p[0], p[5], p[1]), Q, S.set(p[2] / 8 * .95, p[2] / 8, p[2] / 8 * .95)); o.setMatrixAt(i, M); o.setColorAt(i, new THREE.Color([0xff2a78, 0x28d6ff, 0xffb45a, 0xb06bff, 0x5affb0][p[4] % 5])); }); o.computeBoundingSphere(); o.far = FAR.palm; o.kind = 'palm'; this.root.add(o); this.objs.push(o); }
